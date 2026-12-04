@@ -3,6 +3,16 @@
 AI agent governance and compliance monitoring. Connect coding agents to an
 existing Gentrail instance, run locally, or deploy into your AWS account.
 
+## Install with a coding assistant
+
+[Open the Gentrail setup prompt (plain text)](https://gentrail.ai/assistant-setup.txt).
+Copy the full prompt into a coding assistant with terminal access on the computer
+where you want the CLI installed. It verifies the release and the installed
+binary. No MCP server is required. Installing the CLI does not deploy anything
+to AWS. The prompt asks separately before taking cloud actions.
+
+Prefer to install it yourself? Use the commands below.
+
 ## Install
 
 macOS or Linux:
