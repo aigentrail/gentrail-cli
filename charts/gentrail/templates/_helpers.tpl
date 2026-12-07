@@ -101,3 +101,33 @@ imagePullSecrets:
       name: gentrail-rds-secret
       key: dsn
 {{- end }}
+
+{{- define "gentrail.headlessCredentialRecovery" -}}
+{{- and .Values.headless.enabled (or .Values.headless.routeApplications .Values.headless.credentialRecovery.enabled) -}}
+{{- end }}
+
+{{- define "gentrail.headlessTraceArchive" -}}
+{{- and (ne (.Values.s3.traceArchiveBucket | default "") "") (or .Values.headless.routeApplications (has "observations" .Values.headless.modules)) -}}
+{{- end }}
+
+{{- define "gentrail.headlessAuditEvidence" -}}
+{{- and (or .Values.headless.routeApplications (has "audits" .Values.headless.modules)) (or (not (empty .Values.headless.companySignIn)) (hasPrefix "https://" .Values.dashboard.baseUrl)) -}}
+{{- end }}
+
+{{- define "gentrail.headlessAuditCloud" -}}
+{{- or (eq (include "gentrail.headlessTraceArchive" .) "true") (and (eq (include "gentrail.headlessAuditEvidence" .) "true") (eq .Values.headless.auditCapture.evidenceStorage "s3")) -}}
+{{- end }}
+
+{{/*
+gentrail.saasProfileEnv marks Gentrail's own hosted SaaS (hosted operations,
+never self-hosted) for processes that cannot see the hosted operator secret:
+the dashboard and the ingestion proxy. They turn on the SaaS-first features
+(features.SaaSOnly) only with GENTRAIL_DEPLOYMENT_PROFILE=saas. Every other
+install renders nothing, so Enterprise and BYOC manifests are unchanged.
+*/}}
+{{- define "gentrail.saasProfileEnv" -}}
+{{- if and .Values.headless.hostedOperations.enabled (not .Values.dashboard.selfHosted) -}}
+- name: GENTRAIL_DEPLOYMENT_PROFILE
+  value: "saas"
+{{- end -}}
+{{- end -}}

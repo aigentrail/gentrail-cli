@@ -1,4 +1,6 @@
 {{- if .Values.dashboard.enabled }}
+{{- $ownerUpdates := dict "root" . "component" "dashboard" "role" "subscriber" -}}
+{{- $ownerUpdateConfiguration := include "gentrail.ownerUpdateConfiguration" $ownerUpdates -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -16,11 +18,18 @@ spec:
   template:
     metadata:
       annotations:
+{{- if ne $ownerUpdateConfiguration "{}" }}
+        checksum/owner-updates-configuration: {{ $ownerUpdateConfiguration | sha256sum }}
+{{- end }}
+{{- if .Values.headless.routeApplications }}
         checksum/nats-identity: {{ include "gentrail.natsMaterial" . | sha256sum }}
+        checksum/headless-identity: {{ include "gentrail.headlessMaterial" . | sha256sum }}
+{{- end }}
       labels:
 {{ include "gentrail.selectorLabels" (merge (dict "component" "dashboard") .) | indent 8 }}
     spec:
       serviceAccountName: dashboard
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -35,26 +44,11 @@ spec:
             - name: http
               containerPort: 8001
           env:
+{{- if ne $ownerUpdateConfiguration "{}" }}
+{{- include "gentrail.ownerUpdateEnv" $ownerUpdates | nindent 12 }}
+{{- end }}
             - name: AWS_EC2_METADATA_DISABLED
               value: "true"
-            {{- range $selection := list (dict "selected" $.Values.headless.auditRefresh.enabled "variable" "GENTRAIL_AUDIT_REFRESH_OWNER") (dict "selected" $.Values.headless.auditRecovery.enabled "variable" "GENTRAIL_AUDIT_RECOVERY_OWNER") }}
-            {{- if and $.Values.headless.routeApplications $selection.selected }}
-            - name: {{ $selection.variable }}
-              value: headless
-            {{- end }}
-            {{- end }}
-            {{- range $selection := list (dict "selected" .Values.headless.auditMonitoring.enabled "variable" "GENTRAIL_AUDIT_SCHEDULE_OWNER") (dict "selected" .Values.headless.scheduledScans.enabled "variable" "GENTRAIL_SCAN_SCHEDULE_OWNER") }}
-            {{- if $selection.selected }}
-            - name: {{ $selection.variable }}
-              value: headless
-            {{- end }}
-            {{- end }}
-            {{- if or .Values.headless.auditCapture.enabled .Values.headless.auditRecovery.enabled .Values.headless.scheduledScans.enabled (and .Values.headless.integrationCommands.enabled (has "rules" .Values.headless.modules) (or .Values.headless.companySignIn (hasPrefix "https://" .Values.dashboard.baseUrl))) }}
-            - name: GENTRAIL_SCAN_EVENTS_OWNER
-              value: headless
-            - name: GENTRAIL_SCAN_EVIDENCE_OWNER
-              value: headless
-            {{- end }}
             {{- if hasPrefix "https://" .Values.dashboard.baseUrl }}
             - name: AUTHENTICATION_ORIGIN
               value: {{ .Values.dashboard.baseUrl | quote }}
@@ -63,30 +57,6 @@ spec:
             {{- if and (not .Values.dashboard.companySignIn) (not (hasPrefix "https://" .Values.dashboard.baseUrl)) }}
             {{- fail "routed audit capture requires shared company sign-in or an HTTPS dashboard base URL" }}
             {{- end }}
-            - name: GENTRAIL_AUDIT_CAPTURE_OWNER
-              value: headless
-            {{- end }}
-            {{- if and .Values.headless.enabled (has "rules" .Values.headless.modules) (or .Values.headless.routeApplications .Values.headless.classification.enabled (has "observations" .Values.headless.modules)) }}
-            - name: GENTRAIL_REVERSIBILITY_OWNER
-              value: headless
-            {{- end }}
-            {{- if .Values.headless.classification.enabled }}
-            - name: GENTRAIL_CLASSIFICATION_OWNER
-              value: headless
-            {{- end }}
-            {{- if and .Values.headless.routeApplications .Values.headless.integrationCommands.enabled }}
-            - name: GENTRAIL_INTEGRATION_COMMANDS_OWNER
-              value: headless
-            {{- end }}
-            {{- if .Values.headless.credentialRecovery.enabled }}
-            - name: GENTRAIL_CREDENTIAL_RECOVERY_OWNER
-              value: headless
-            {{- end }}
-            {{- if .Values.dashboard.companySignIn }}
-            - name: AUTHENTICATION_CONFIG_FILE
-              value: /var/run/gentrail/authentication/configuration/configuration.json
-            - name: AUTHENTICATION_SECRETS_DIR
-              value: /var/run/gentrail/authentication/secrets
             {{- end }}
             - name: AWS_REGION
               value: {{ .Values.aws.region | quote }}
@@ -96,8 +66,6 @@ spec:
             - name: GENTRAIL_PII_KMS_REGION
               value: {{ .Values.dashboard.piiKmsRegion | default (index (splitList ":" .Values.dashboard.piiKmsKeyArn) 3) | quote }}
             {{- end }}
-{{ include "gentrail.ruleStorageEnv" . | indent 12 }}
-{{ include "gentrail.traceStorageEnv" . | indent 12 }}
             - name: EVIDENCE_BUCKET
               value: {{ .Values.s3.evidenceBucket | quote }}
             - name: EVIDENCE_BUCKET_REGION
@@ -106,17 +74,13 @@ spec:
               value: {{ .Values.s3.traceArchiveBucket | default "" | quote }}
             - name: TRACE_ARCHIVE_BUCKET_REGION
               value: {{ .Values.aws.region | quote }}
-{{- include "gentrail.natsClientEnv" . | nindent 12 }}
-            - name: NATS_URL
-              value: "tls://nats:4222"
-            - name: NATS_STREAM_REPLICAS
-              value: {{ .Values.nats.replicas | quote }}
             - name: POLICY_ENGINE_URL
               value: "http://policy-engine:8100"
-            - name: AUDIT_LOOP_ENABLED
-              value: {{ .Values.dashboard.auditLoop | quote }}
             - name: AIGENTRAIL_SELF_HOSTED
               value: {{ .Values.dashboard.selfHosted | quote }}
+{{- with include "gentrail.saasProfileEnv" . }}
+{{ . | indent 12 }}
+{{- end }}
             - name: GENTRAIL_WORKLOAD_URL
               value: {{ .Values.privateWorkloadEndpoint.url | default "" | quote }}
             - name: GENTRAIL_SCANNER_ROLE_ARN
@@ -137,42 +101,23 @@ spec:
             - name: AIGENTRAIL_DASHBOARD_BASE_URL
               value: {{ .Values.dashboard.baseUrl | quote }}
             {{- end }}
-            {{- if .Values.headless.notifications.enabled }}
-            - name: GENTRAIL_NOTIFICATION_DELIVERY_OWNER
-              value: headless
-            {{- else if .Values.dashboard.notificationsFrom }}
-            - name: AIGENTRAIL_NOTIFICATIONS_SES_FROM
-              value: {{ .Values.dashboard.notificationsFrom | quote }}
-            {{- end }}
-            - name: DATABASE_URL
-              valueFrom:
-                secretKeyRef:
-                  name: gentrail-rds-secret
-                  key: dsn
 {{- if .Values.headless.routeApplications }}
+{{- include "gentrail.natsClientEnv" . | nindent 12 }}
+            - name: NATS_URL
+              value: "tls://nats:4222"
             - name: APPLICATION_API_URL
-              value: "http://headless:8080"
+              value: "https://headless:8443"
+            - name: HEADLESS_CA_FILE
+              value: /var/run/gentrail/headless/ca.crt
+            - name: HEADLESS_CLIENT_CERT_FILE
+              value: /var/run/gentrail/headless/tls.crt
+            - name: HEADLESS_CLIENT_KEY_FILE
+              value: /var/run/gentrail/headless/tls.key
 {{- end }}
 {{- include "gentrail.licenseEnv" . | nindent 12 }}
-            - name: LICENSE_SECRET_NAME
-              value: {{ .Values.license.secretRef | quote }}
             {{- if .Values.dashboard.cookieDomain }}
             - name: AIGENTRAIL_COOKIE_DOMAIN
               value: {{ .Values.dashboard.cookieDomain | quote }}
-            {{- end }}
-            {{- if .Values.dashboard.sessionSecretName }}
-            - name: AIGENTRAIL_SESSION_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.dashboard.sessionSecretName }}
-                  key: session-secret
-            {{- end }}
-            {{- if .Values.dashboard.adminTokenSecretName }}
-            - name: ADMIN_API_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.dashboard.adminTokenSecretName }}
-                  key: admin-token
             {{- end }}
             {{- if .Values.dashboard.allowFraming }}
             - name: DASHBOARD_ALLOW_FRAMING
@@ -191,33 +136,30 @@ spec:
             initialDelaySeconds: 30
             periodSeconds: 30
           volumeMounts:
+{{- if ne $ownerUpdateConfiguration "{}" }}
+{{- include "gentrail.ownerUpdateMounts" $ownerUpdates | nindent 12 }}
+{{- end }}
+{{- if .Values.headless.routeApplications }}
 {{- include "gentrail.natsClientMount" . | nindent 12 }}
-            {{- if .Values.dashboard.companySignIn }}
-            - name: dashboard-authentication-configuration
-              mountPath: /var/run/gentrail/authentication/configuration
+            - name: headless-identity
+              mountPath: /var/run/gentrail/headless
               readOnly: true
-            - name: dashboard-authentication-secrets
-              mountPath: /var/run/gentrail/authentication/secrets
-              readOnly: true
-            {{- end }}
+{{- end }}
 {{- include "gentrail.licenseMount" . | nindent 12 }}
             {{- if and .Values.irsa.dashboard (eq .Values.mode "k3s") }}
 {{- include "gentrail.irsaTokenMount" . | nindent 12 }}
             {{- end }}
       volumes:
+{{- if ne $ownerUpdateConfiguration "{}" }}
+{{- include "gentrail.ownerUpdateVolumes" $ownerUpdates | nindent 8 }}
+{{- end }}
+{{- if .Values.headless.routeApplications }}
 {{- include "gentrail.natsClientVolume" (dict "role" "dashboard") | nindent 8 }}
-        {{- if .Values.dashboard.companySignIn }}
-        - name: dashboard-authentication-configuration
-          configMap:
-            name: {{ .Values.dashboard.companySignIn.configurationMapName }}
-            items:
-              - key: configuration.json
-                path: configuration.json
-        - name: dashboard-authentication-secrets
+        - name: headless-identity
           secret:
-            secretName: {{ .Values.dashboard.companySignIn.clientSecretName }}
+            secretName: headless-dashboard
             defaultMode: 0440
-        {{- end }}
+{{- end }}
 {{- include "gentrail.licenseVolume" . | nindent 8 }}
         {{- if and .Values.irsa.dashboard (eq .Values.mode "k3s") }}
 {{- include "gentrail.irsaTokenVolume" . | nindent 8 }}

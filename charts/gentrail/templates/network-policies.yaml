@@ -1,4 +1,5 @@
 {{- if .Values.networkPolicies.enabled }}
+{{- $dashboardOwnerUpdates := include "gentrail.ownerUpdateConfiguration" (dict "root" . "component" "dashboard") | fromJson -}}
 # Default-deny: nothing crosses pod boundaries unless an explicit allow rule
 # matches. Single-tenant cluster, but this enforces blast-radius limits.
 apiVersion: networking.k8s.io/v1
@@ -10,9 +11,7 @@ spec:
   podSelector: {}
   policyTypes: [ Ingress, Egress ]
 ---
-# Allow dashboard to reach Postgres, policy-engine, NATS, DNS, and AWS APIs.
-# k3s translates the Kubernetes service's HTTPS port to API port 6443 before
-# evaluating egress policy. License uploads patch the mounted Secret there.
+# Allow dashboard to reach owners, Postgres, policy-engine, DNS, and AWS APIs.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -27,13 +26,29 @@ spec:
     - to: []
       ports:
         - { protocol: TCP, port: 443 }
-        - { protocol: TCP, port: 6443 }
         - { protocol: TCP, port: 5432 }
+{{- if not .Values.headless.routeApplications }}
         - { protocol: TCP, port: 8100 }
+{{- end }}
         - { protocol: TCP, port: 8080 }
-        - { protocol: TCP, port: 4222 }
         - { protocol: UDP, port: 53 }
         - { protocol: TCP, port: 53 }
+{{- if .Values.headless.routeApplications }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: headless
+      ports:
+        - { protocol: TCP, port: 8443 }
+{{- end }}
+{{- if and .Values.dashboard.enabled (or .Values.headless.routeApplications $dashboardOwnerUpdates) }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: nats
+      ports:
+        - { protocol: TCP, port: 4222 }
+{{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -120,9 +135,17 @@ spec:
     - from:
         - podSelector:
             matchExpressions:
-              - { key: app.kubernetes.io/component, operator: In, values: [ dashboard, evaluator, authproxy, headless, nats-bootstrap ] }
+              - { key: app.kubernetes.io/component, operator: In, values: [ evaluator, authproxy, headless, nats-bootstrap ] }
       ports:
         - { protocol: TCP, port: 4222 }
+{{- if and .Values.dashboard.enabled (or .Values.headless.routeApplications $dashboardOwnerUpdates) }}
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: dashboard
+      ports:
+        - { protocol: TCP, port: 4222 }
+{{- end }}
     - from:
         - podSelector:
             matchLabels:
@@ -169,14 +192,32 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/component: dashboard
+      ports:
+        - { protocol: TCP, port: 8443 }
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: dashboard
         - podSelector:
             matchLabels:
               gentrail.ai/headless-client: "true"
       ports:
         - { protocol: TCP, port: 8080 }
   egress:
-
-{{- if or .Values.headless.notifications.enabled .Values.headless.classification.enabled .Values.headless.auditCapture.enabled .Values.headless.integrationCommands.enabled .Values.headless.companySignIn .Values.headless.auditRecovery.enabled .Values.headless.scheduledScans.enabled }}
+{{- if ne .Values.headless.deploymentLicense.organizationId "" }}
+    - ports:
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 6443}
+{{- end }}
+{{- if .Values.headless.policyExtraction.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: policy-engine
+      ports:
+        - {protocol: TCP, port: 8100}
+{{- end }}
+{{- if or .Values.headless.piiKmsKeyArn (eq (include "gentrail.headlessAuditCloud" .) "true") .Values.headless.notifications.enabled .Values.headless.classification.enabled (eq .Values.headless.productGuide.provider "bedrock") .Values.headless.auditCapture.enabled .Values.headless.integrationCommands.enabled .Values.headless.companySignIn .Values.headless.auditRecovery.enabled .Values.headless.scheduledScans.enabled }}
     - ports:
         - { protocol: TCP, port: 443 }
 {{- end }}
@@ -190,41 +231,6 @@ spec:
         - { protocol: TCP, port: 5432 }
         - { protocol: UDP, port: 53 }
         - { protocol: TCP, port: 53 }
-{{- end }}
-{{- if .Values.docsServer.enabled }}
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: docs-server-egress
-  namespace: {{ .Release.Namespace }}
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/component: docs-server
-  policyTypes: [ Egress ]
-  egress:
-    - to: []
-      ports:
-        - { protocol: TCP, port: 443 }
-        - { protocol: TCP, port: 5432 }
-        - { protocol: UDP, port: 53 }
-        - { protocol: TCP, port: 53 }
----
-# Allow cloudflared (tunnel) + the kubelet probe to reach docs-server on 8002.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: docs-server-ingress
-  namespace: {{ .Release.Namespace }}
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/component: docs-server
-  policyTypes: [ Ingress ]
-  ingress:
-    - ports:
-        - { protocol: TCP, port: 8002 }
 {{- end }}
 {{- if .Values.sidecar.enabled }}
 ---
@@ -263,41 +269,6 @@ spec:
     - ports:
         - { protocol: TCP, port: 8090 }
 {{- end }}
-{{- if .Values.marketingConsole.enabled }}
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: marketing-console-egress
-  namespace: {{ .Release.Namespace }}
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/component: marketing-console
-  policyTypes: [ Egress ]
-  egress:
-    - to: []
-      ports:
-        - { protocol: TCP, port: 443 }
-        - { protocol: TCP, port: 5432 }
-        - { protocol: UDP, port: 53 }
-        - { protocol: TCP, port: 53 }
----
-# Allow cloudflared (tunnel) + the kubelet probe to reach marketing-console on 8085.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: marketing-console-ingress
-  namespace: {{ .Release.Namespace }}
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/component: marketing-console
-  policyTypes: [ Ingress ]
-  ingress:
-    - ports:
-        - { protocol: TCP, port: 8085 }
-{{- end }}
 {{- if .Values.cloudflared.enabled }}
 ---
 # cloudflared reaches Cloudflare's edge (443) and the in-cluster Services.
@@ -321,17 +292,11 @@ spec:
         - { protocol: TCP, port: 8001 }
         - { protocol: TCP, port: 4318 }
         - { protocol: TCP, port: 8100 }
-        {{- if .Values.docsServer.enabled }}
-        - { protocol: TCP, port: 8002 }
-        {{- end }}
         {{- if .Values.sidecar.enabled }}
         - { protocol: TCP, port: 8090 }
         {{- end }}
-        {{- if .Values.metabase.enabled }}
-        - { protocol: TCP, port: 3000 }
-        {{- end }}
-        {{- if .Values.marketingConsole.enabled }}
-        - { protocol: TCP, port: 8085 }
+        {{- range .Values.cloudflared.additionalEgressPorts }}
+        - { protocol: TCP, port: {{ . }} }
         {{- end }}
         - { protocol: UDP, port: 53 }
         - { protocol: TCP, port: 53 }
@@ -350,66 +315,6 @@ spec:
   ingress:
     - ports:
         - { protocol: TCP, port: 2000 }
-{{- end }}
-{{- if .Values.metabase.enabled }}
----
-# Metabase reaches its Postgres app DB + the metrics datasource (both on the
-# shared RDS, 5432) and DNS; no 443, it never touches the AWS APIs. The chart
-# must own this: the manual bring-up netpols selected app=metabase, which never
-# matches these chart-labelled pods on the default-deny namespace.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: metabase-egress
-  namespace: {{ .Release.Namespace }}
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/component: metabase
-  policyTypes: [ Egress ]
-  egress:
-    - to: []
-      ports:
-        - { protocol: TCP, port: 5432 }
-        - { protocol: UDP, port: 53 }
-        - { protocol: TCP, port: 53 }
----
-# Allow cloudflared (tunnel) + the kubelet probe to reach metabase on 3000.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: metabase-ingress
-  namespace: {{ .Release.Namespace }}
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/component: metabase
-  policyTypes: [ Ingress ]
-  ingress:
-    - ports:
-        - { protocol: TCP, port: 3000 }
-{{- if .Values.metabase.boardSync.enabled }}
----
-# The board-sync hook Job reaches Metabase on 3000 and SSM/KMS on 443 (the API
-# key), plus DNS. Default-deny, so without this the Job cannot connect at all.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: metabase-sync-egress
-  namespace: {{ .Release.Namespace }}
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/component: metabase-sync
-  policyTypes: [ Egress ]
-  egress:
-    - to: []
-      ports:
-        - { protocol: TCP, port: 3000 }
-        - { protocol: TCP, port: 443 }
-        - { protocol: UDP, port: 53 }
-        - { protocol: TCP, port: 53 }
-{{- end }}
 {{- end }}
 {{- end }}
 {{- if and .Values.networkPolicies.enabled .Values.rds.secretArn (or (eq .Values.mode "eks") .Values.rds.bootstrap) }}

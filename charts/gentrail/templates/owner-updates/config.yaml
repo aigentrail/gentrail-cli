@@ -1,0 +1,15 @@
+{{- range $component := list "headless" "dashboard" -}}
+{{- if (index $.Values $component).enabled -}}
+{{- $configuration := include "gentrail.ownerUpdateConfiguration" (dict "root" $ "component" $component) | fromJson -}}
+{{- if $configuration }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $component }}-owner-updates
+  namespace: {{ $.Release.Namespace }}
+data:
+  configuration.json: {{ $configuration | toJson | quote }}
+{{- end -}}
+{{- end -}}
+{{- end -}}

@@ -14,4 +14,7 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+    - name: internal-tls
+      port: 8443
+      targetPort: internal-tls
 {{- end }}

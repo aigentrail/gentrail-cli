@@ -37,32 +37,6 @@
             "_INBOX.evaluator.>"
         ]
     },
-    "dashboard": {
-        "publish": [
-            "$JS.API.STREAM.INFO.EVENTS",
-            "events.integration.updated",
-            "events.agent.updated",
-            "events.rule.changed",
-            "events.finding.changed.v1",
-            "events.approval.changed.v1",
-            "events.scan.changed.v1",
-            "events.enforcement.recorded",
-            "events.overview.changed.v1"
-        ],
-        "subscribe": [
-            "_INBOX.dashboard.>",
-            "events.audit.changed.v1",
-            "events.integration.updated",
-            "events.rule.changed",
-            "events.finding.changed.v1",
-            "events.violation.created",
-            "events.agent.updated",
-            "events.approval.changed.v1",
-            "events.scan.changed.v1",
-            "events.enforcement.recorded",
-            "events.overview.changed.v1"
-        ]
-    },
     "headless": {
         "publish": [
             "$JS.API.STREAM.INFO.EVENTS",
@@ -75,6 +49,12 @@
             "events.enforcement.recorded",
             "events.overview.changed.v1",
             "events.audit.changed.v1",
+            "events.scan.progress",
+            "events.credential.used.v1",
+            "events.pii.changed.v1",
+            "events.audit.queue.changed.v1",
+            "events.policy.changed.v1",
+            "events.source.ready.v1",
             "$JS.API.CONSUMER.INFO.EVENTS.compliance-exceptions",
             "$JS.API.CONSUMER.MSG.NEXT.EVENTS.compliance-exceptions",
             "$JS.ACK.EVENTS.compliance-exceptions.>",
@@ -82,6 +62,15 @@
         ],
         "subscribe": [
             "_INBOX.headless.>",
+            "rpc.auth.signin_settings.v1",
+            "rpc.overview.read.v1",
+            "rpc.overview.agents.v1",
+            "rpc.overview.traffic.v1",
+            "rpc.overview.chrome.v1",
+            "rpc.overview.layouts.v1",
+            "rpc.overview.save_user.v1",
+            "rpc.overview.save_organization.v1",
+            "rpc.overview.reset_user.v1",
             "events.integration.updated",
             "events.rule.changed",
             "events.finding.changed.v1",
@@ -89,7 +78,36 @@
             "events.agent.updated",
             "events.approval.changed.v1",
             "events.scan.changed.v1",
-            "events.enforcement.recorded"
+            "events.enforcement.recorded",
+            "events.overview.changed.v1",
+            "events.audit.changed.v1",
+            "events.scan.progress",
+            "events.credential.used.v1",
+            "events.pii.changed.v1",
+            "events.audit.queue.changed.v1",
+            "events.policy.changed.v1",
+            "events.source.ready.v1",
+            "events.trace.ingested"
+        ],
+        "allow_responses": {
+            "max": 1,
+            "expires": "30s"
+        }
+    },
+    "dashboard": {
+        "publish": [
+            "rpc.auth.signin_settings.v1",
+            "rpc.overview.read.v1",
+            "rpc.overview.agents.v1",
+            "rpc.overview.traffic.v1",
+            "rpc.overview.chrome.v1",
+            "rpc.overview.layouts.v1",
+            "rpc.overview.save_user.v1",
+            "rpc.overview.save_organization.v1",
+            "rpc.overview.reset_user.v1"
+        ],
+        "subscribe": [
+            "_INBOX.dashboard.>"
         ]
     },
     "operator": {

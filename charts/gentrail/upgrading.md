@@ -27,6 +27,23 @@ Adjust them if your installation uses different names.
 For Helm 4, replace `--atomic` with `--rollback-on-failure` in the upgrade
 command. Both versions support the readiness and job waits shown below.
 
+## Product chart 0.2.0 packaging boundary
+
+Vendor services are no longer in the product chart. Remove the top-level
+`docsServer`, `marketingConsole`, `metabase`, and `metabaseSync` entries from
+saved product values, including disabled entries. Also remove vendor-only
+`irsa.docsServer`, `irsa.marketingConsole`, `irsa.metabaseSync` and
+`image.references` entries for `docs-server`, `marketing-console`,
+`metabase-sync`, and `license-gateway`. The schema rejects these settings rather
+than ignoring them. Current customer profiles no longer supply them.
+
+If an existing installation persisted those settings, do not use an update path
+that blindly preserves the old values. Prepare reviewed, cleaned values and use
+the manual Helm procedure below without `--reuse-values`. Retain the original
+values and release for rollback. Customer installations should not run these
+vendor services; hosted installations that did must follow the separate
+[vendor namespace cutover](../../../infra/k3s-apps/INTERNAL_TOOLS.md) before upgrading.
+
 ## Before upgrading
 
 Choose a published release and review its release notes and migration requirements.
@@ -84,7 +101,7 @@ license material. Record the current revision for recovery.
 umask 077
 mkdir gentrail-upgrade
 cd gentrail-upgrade
-TARGET_VERSION=v0.15.5
+TARGET_VERSION=v0.15.11
 helm get values gentrail --namespace gentrail -o yaml > current-values.yaml
 helm history gentrail --namespace gentrail > history-before.txt
 git clone --depth 1 --branch "$TARGET_VERSION" \
@@ -101,7 +118,7 @@ version if you chose another release:
 
 ```yaml
 image:
-  tag: v0.15.5
+  tag: v0.15.11
 ```
 
 If `image.references` contains digest-pinned overrides, update each enabled

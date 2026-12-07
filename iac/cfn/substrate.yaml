@@ -246,7 +246,7 @@ Parameters:
     AllowedPattern: "^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
     Description: >
       An S3 bucket you own to receive traces and tool calls as Parquet
-      (docs/architecture/export-sinks.md). Empty turns export off. The bucket
+      (docs/architecture/storage.md). Empty turns export off. The bucket
       may live in another account; its policy must let this stack's exporter
       role write under ExportPrefix, and an SSE-KMS bucket must grant it
       kms:GenerateDataKey.
@@ -1218,10 +1218,6 @@ Resources:
                 Effect: Allow
                 Action: s3:GetObject
                 Resource: !Sub "${TraceArchiveBucket.Arn}/*"
-              - Sid: TraceArchiveWrite
-                Effect: Allow
-                Action: s3:PutObject
-                Resource: !Sub "${TraceArchiveBucket.Arn}/*/evidence/*"
               - Sid: TraceArchiveList
                 Effect: Allow
                 Action: s3:ListBucket

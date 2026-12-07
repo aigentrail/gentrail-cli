@@ -7,15 +7,16 @@ publication duplicate window. Broker storage is not a replay archive.
 ## Service identity
 
 Networked clients require TLS with the mounted CA and their own client.json
-credential file. Authproxy, evaluator, dashboard and headless receive separate
-Secrets. Operator bootstrap receives a separate credential, never application
+credential file. Authproxy, evaluator and headless receive separate Secrets.
+Dashboard has no broker credential; it receives owner refresh metadata through
+the private headless workload stream. Operator bootstrap receives a separate credential, never application
 credentials or cloud authority. Application pods do not receive the server key
 or operator credential. Anonymous connections are supported only for loopback
 development and test brokers, not network endpoints.
 
-The allowlists in iac/nats.cue generate files/nats-permissions.json. They restrict
+The allowlists in infra/cue/nats.cue generate files/nats-permissions.json. They restrict
 fact publication, reads from assigned consumers, acknowledgments and reply
-inboxes. Each service uses its own _INBOX prefix so it cannot subscribe to replies
+inboxes. Each service uses its own \_INBOX prefix so it cannot subscribe to replies
 for another service. Application identities cannot create, modify or delete
 streams or consumers. The operator may provision EVENTS but cannot read raw
 business events. Broker permissions do not authenticate tenant IDs inside events;
@@ -34,11 +35,11 @@ consumers without management permissions.
 Retries keep the same pod and network identity. Hosted upgrades wait for Job
 completion as well as workload readiness.
 
-Dashboard refresh hints use explicit live subscriptions for every replica. A
-bounded 4096-entry window suppresses recent publication IDs for two minutes.
-Overflow, reconnect gaps and duplicate hints are reconciled from SQL; this cache
-cannot determine business state. Compliance processing remains durable and
-explicitly acknowledged. Broker reconnects restore live subscriptions.
+Headless refresh streams use bounded live subscriptions. Each dashboard replica
+receives metadata over its verified private workload connection and resyncs from
+owners after initial connection, overflow or reconnect. Duplicate hints are safe;
+no dashboard broker consumer or deduplication cache determines business state.
+Compliance processing remains durable and explicitly acknowledged.
 
 ## Credentials and rotation
 
@@ -55,10 +56,7 @@ by either Service. Cluster peers use TLS, certificate verification and a separat
 cluster password; the peer port accepts traffic only from broker pods. The
 bootstrap pod has no Kubernetes service-account token.
 
-The compose-backed gentrail local command generates private certificate and role
-files before startup and preserves them on later starts. Each container mounts
-only its role directory. Stop the stack before replacing these files for local
-rotation. Native gentrail serve provisions its embedded loopback broker and
+Native gentrail serve provisions its embedded loopback broker and
 does not require an external NATS deployment. The loopback integration
 harness invokes operator bootstrap before starting services.
 

@@ -19,10 +19,10 @@ image:
   # dev deploy overrides this to ghcr in infra/k3s-apps. publish-deploy.yml mirrors every
   # release tag from ghcr to this registry.
   registry: public.ecr.aws/p6a2v1k1
-  tag: v0.15.5
+  tag: v0.15.11
   pullPolicy: IfNotPresent
   pullSecret: ""
-  references: {"audit-capture-worker":"public.ecr.aws/p6a2v1k1/audit-capture-worker@sha256:82d116ec8932e6c0e7820f8baaced292a12f92983ac43e731d0f40a72c331710","authproxy":"public.ecr.aws/p6a2v1k1/authproxy@sha256:de906fcdf3c4d8ff7c269e5a75b6b14fb743622923d885fbc4d60b7755819b31","dashboard":"public.ecr.aws/p6a2v1k1/dashboard@sha256:551922d78f603555f0a6aa7d6688acb578a40c6dc02bd5fe94a6224895b7ce22","evaluator":"public.ecr.aws/p6a2v1k1/evaluator@sha256:515a0fa0ca00f07d84f2b13edff4c61eaa5407d3630be6897f796dee74620d65","exporter":"public.ecr.aws/p6a2v1k1/exporter@sha256:48657cb4c6667187c0a58f9a6426e1751b1f09e1c09886d04e29b72bb674b142","headless":"public.ecr.aws/p6a2v1k1/headless@sha256:247381f7d1138eb335ebcc9ced2c9ad39b74c873cfef2e531518f2e4a17b98ee","policy-engine":"public.ecr.aws/p6a2v1k1/policy-engine@sha256:dd5b7e545cfe061b01429ece97cc6db1a818eb10124f0a9d4a10b89d1425fdd7"}
+  references: {"audit-capture-worker":"public.ecr.aws/p6a2v1k1/audit-capture-worker@sha256:055a016dde674f040cca8867e3ad47eab93bcaed32ae7b8f7dc57309d0486577","authproxy":"public.ecr.aws/p6a2v1k1/authproxy@sha256:27e90878b61122763609a2cc53772ec6a8ea922fe4e597832219bed567749c54","dashboard":"public.ecr.aws/p6a2v1k1/dashboard@sha256:208a992ec1a68a6f14759e1012ce52f8e2f3db026d23def85d738e0b7cd70a63","evaluator":"public.ecr.aws/p6a2v1k1/evaluator@sha256:c726b2d2b51b5575fad3f1183380606c3ff02d9f5ebdcd54f039f26f3a4e0998","exporter":"public.ecr.aws/p6a2v1k1/exporter@sha256:2e7a1745c0d3e1121c7325ac17213fff096a4dc97455e63167118e5d3dc88ae1","headless":"public.ecr.aws/p6a2v1k1/headless@sha256:3abc04c6c2322a1680d084b14b42fbac11f582fa7dcdb0451015125d1afb95fb","policy-engine":"public.ecr.aws/p6a2v1k1/policy-engine@sha256:2ce61b4b9cc431984977019484ab4a0a744fc687d6cec53ff9b1f21c3a37d1b1"}
 ingress:
   # Set by the production bootstrap from the substrate outputs: CloudFormation
   # owns the load balancers, the chart only binds pods into their target groups.
@@ -60,18 +60,18 @@ cloudflared:
   replicaCount: 2
   image: cloudflare/cloudflared:2024.10.0
   tokenSecretRef: gentrail-cloudflared
+  additionalEgressPorts: []
 llm:
   provider: bedrock
   # Used only by the OpenAI provider; Bedrock selects GPT-OSS models automatically.
   model: ""
 irsa:
+  authproxy: ""
   headless: ""
   dashboard: ""
   policyEngine: ""
   rdsBootstrap: ""
   exporter: ""
-  docsServer: ""
-  marketingConsole: ""
 license:
   secretRef: gentrail-license
   # Optional bootstrap JWT. When set, the pre-install hook seeds the license
@@ -79,7 +79,16 @@ license:
   # empty the secret is created empty for the in-product upload to populate.
   jwt: ""
 headless:
-  enabled: false
+  # Empty bindings disable hints; selected bindings use scoped NATS v2 only.
+  ownerUpdates:
+    bindings: []
+  enabled: true
+  # Increment to rotate the dedicated headless CA and both service identities.
+  credentialRevision: "1"
+  deploymentLicense: {organizationId: ""}
+  piiKmsKeyArn: ""
+  piiKmsRegion: ""
+  policyExtraction: {enabled: false, policySecretName: ""}
   companySignIn: null
   auditRefresh: {enabled: false}
   auditRecovery: {enabled: false}
@@ -94,11 +103,20 @@ headless:
     resources:
       requests: {cpu: 25m, memory: 64Mi}
       limits: {cpu: 500m, memory: 256Mi}
-  routeApplications: false
+  routeApplications: true
+  hostedOperations:
+    enabled: false
+  # Explicit hosted-only selection; identity cannot be chosen by the client.
+  hostedTrials:
+    enabled: false
   credentialRecovery:
+    # Routed applications always select recovery in headless.
     enabled: false
   compliance:
     enabled: false
+  productGuide:
+    provider: ""
+    policySecretName: ""
   classification:
     enabled: false
     policySecretName: ""
@@ -118,15 +136,15 @@ headless:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {cpu: "1", memory: 512Mi}
 dashboard:
+  ownerUpdates:
+    bindings: []
   enabled: true
   preflight: false
+  # Shared company-sign-in selection; only the headless owner mounts its files.
   companySignIn: null
   piiKmsKeyArn: ""
   piiKmsRegion: ""
   replicaCount: 2
-  # Set false to run a read-only dashboard (no heartbeat/evidence writes) when
-  # a second stack shares this RDS during an incremental cutover.
-  auditLoop: true
   # true on a self-hosted (own-cloud) install: the scanner role lives in this
   # account, so AWS connect can suggest its ARN. false for the hosted SaaS.
   selfHosted: false
@@ -143,7 +161,6 @@ dashboard:
   # SES from-address for notification email delivery (needs a verified SES
   # identity + ses:SendEmail on the dashboard role). Empty keeps the notify
   # worker in log-only dry-run: rows are marked skipped, nothing is sent.
-  notificationsFrom: ""
   # Match the live env to share the session cookie (SSO across hosts, and
   # existing sessions survive a hostname cutover). Unset falls back to a
   # host-only cookie signed with the built-in "dev" secret.
@@ -171,6 +188,14 @@ policyEngine:
 # 1 for a single-node env, 3 for the HA BYOC cluster.
 nats:
   credentialRevision: "1"
+  # Scoped reload excludes only hint grants from restart detection; the operator
+  # must verify and reload the broker config. Ordinary material still rolls it.
+  configUpdateMode: restart
+  # Static deployment grants only. V2 needs wireVersion: 2 per binding plus
+  # explicit ownerUpdates selections above; declarations alone activate no feed.
+  tenantHints:
+    enabled: false
+    bindings: {}
   replicas: 1
   storage: ephemeral
   jetstreamSize: 5Gi
@@ -183,7 +208,7 @@ evaluator:
   resources:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {cpu: 500m, memory: 350Mi}
-# The export sink (docs/architecture/export-sinks.md): an s3:// or file:// target
+# The export sink (docs/architecture/storage.md): an s3:// or file:// target
 # turns it on; empty (the default) renders nothing.
 exporter:
   target: ""
@@ -192,6 +217,8 @@ exporter:
     limits: {cpu: 500m, memory: 512Mi}
 authproxy:
   enabled: true
+  # Hosted installs publish tenant-scoped outage counts directly to CloudWatch.
+  piiOutageMetricsEnvironment: ""
   replicaCount: 1
   resources:
     requests: {cpu: 100m, memory: 128Mi}
@@ -218,79 +245,6 @@ sidecar:
   resources:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {cpu: 250m, memory: 256Mi}
-# docs-server (the internal wiki). Our-cloud-only: enabled false so a BYOC install
-# never renders it (like cloudflared/local). infra/k3s-apps enables it, supplies
-# the binaries bucket, and routes the wiki hostname to it on the k3s tunnel.
-docsServer:
-  enabled: false
-  # Binaries bucket holding the docs tarball + the live-edit write-through prefix.
-  # At boot the server extracts docsTarballKey, then reads/writes edits under
-  # editsS3Prefix. IRSA (irsa.docsServer) scopes the access.
-  editsS3Bucket: ""
-  editsS3Prefix: "intranet-docs/data/"
-  docsTarballKey: "intranet-docs/docs.tar.gz"
-  authenticationSecretName: "gentrail-wiki-authentication"
-  resources:
-    requests: {cpu: 50m, memory: 64Mi}
-    limits: {cpu: 250m, memory: 150Mi}
-marketingConsole:
-  enabled: false
-  gatewayUrl: ""
-  adminSecretParam: "/aigentrail/events-gateway/admin-secret"
-  publicBase: "https://gentrail.ai"
-  # Origin+prefix tracked links hang off. Empty = publicBase + /go. Prod sets the
-  # short host https://link.gentrail.ai (infra/k3s-apps).
-  shortBase: ""
-  authenticationSecretName: gentrail-marketing-authentication
-  port: 8085
-  resources:
-    requests: {cpu: 25m, memory: 64Mi}
-    limits: {cpu: 250m, memory: 150Mi}
-# Metabase (the internal analytics portal). Our-cloud-only: enabled false so a
-# BYOC install never renders it (like docsServer/cloudflared). infra/k3s-apps
-# enables it, creates the app-DB connection secret it references, routes
-# metabase.gentrail.ai to the metabase Service on the k3s tunnel, and gates that
-# hostname with Cloudflare Access (SSO/email allowlist).
-#
-# It uses an external public image (metabase/metabase), so the image is given as
-# repository+tag here rather than via image.registry/image.tag (which point at
-# the gentrail registry). The app DB is a dedicated `metabase` Postgres database
-# on the shared RDS — never the default H2 file DB. The read-only `metrics`
-# datasource (v_events) is added by an operator in the Metabase UI, not here.
-metabase:
-  enabled: false
-  replicaCount: 1
-  image:
-    repository: metabase/metabase
-    # v0.53+ (open-source edition) is the first multi-arch tag with linux/arm64;
-    # v0.50-0.52 are amd64-only and exec-format-crash on the Graviton k3s node.
-    # Bump deliberately (metabase runs one-way app-DB migrations on startup).
-    tag: v0.53.11
-    pullPolicy: IfNotPresent
-  # k8s secret holding key "connection-uri": the full Postgres DSN for Metabase's
-  # own application database (postgres://...:5432/metabase?sslmode=require).
-  # infra/k3s-apps creates it (kubernetes_secret_v1.metabase_appdb).
-  appDbSecretName: gentrail-metabase-appdb
-  # JVM app: ~512Mi resident at rest, spikes during query/migration. Request 512Mi
-  # so it schedules onto a node with headroom; cap at 2Gi to bound the heap
-  # (matches the watch-item in the deploy spec).
-  resources:
-    requests: {cpu: 250m, memory: 512Mi}
-    limits: {cpu: 1000m, memory: 2Gi}
-  # The board-sync hook Job reconciles the committed dashboards/*.sql into
-  # Metabase as native questions on every chart apply.
-  # The metrics datasource + the api-key SSM parameter must already exist.
-  boardSync:
-    enabled: false
-    metabaseUrl: http://metabase:3000
-    apiKeyParam: /aigentrail/metabase/api-key
-    # The Metabase display name of the metrics datasource (set in the Metabase UI),
-    # not the Postgres database name.
-    metricsDbName: Gentrail metrics
-    collection: Analytics
-    resources:
-      requests: {cpu: 50m, memory: 64Mi}
-      limits: {cpu: 250m, memory: 256Mi}
 privateWorkloadEndpoint:
   enabled: false
   url: ""

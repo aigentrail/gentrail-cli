@@ -1,6 +1,6 @@
 {{- if .Values.exporter.target }}
 {{- /*
-The export sink sweep (docs/architecture/export-sinks.md). One replica: the
+The export sink sweep (docs/architecture/storage.md). One replica: the
 cursor only moves forward and every window's objects are deterministic, so a
 second replica would only repeat writes.
 */}}

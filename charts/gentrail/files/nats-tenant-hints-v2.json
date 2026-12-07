@@ -1,0 +1,34 @@
+{
+    "grants_max": 32,
+    "payload_bytes_max": 2048,
+    "identifier_pattern": "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$",
+    "grant_pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+    "roles": {
+        "publisher": {
+            "publish": {
+                "allow": [
+                    "$SUBJECT"
+                ]
+            },
+            "subscribe": {
+                "deny": [
+                    ">"
+                ]
+            }
+        },
+        "subscriber": {
+            "publish": {
+                "deny": [
+                    ">"
+                ]
+            },
+            "subscribe": {
+                "allow": [
+                    "$SUBJECT"
+                ]
+            }
+        }
+    },
+    "version": 2,
+    "subject_prefix": "gentrail.owner.hint.v2"
+}

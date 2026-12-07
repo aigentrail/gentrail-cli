@@ -1,0 +1,18 @@
+{{- if .Values.headless.enabled }}
+{{- $material := include "gentrail.headlessMaterial" . | fromJson }}
+{{- range $role := list "server" "dashboard" }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: headless-{{ $role }}
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    gentrail.ai/credential-revision: {{ $.Values.headless.credentialRevision | quote }}
+type: kubernetes.io/tls
+data:
+  ca.crt: {{ index $material "ca.crt" | b64enc | quote }}
+  tls.crt: {{ index $material (printf "%s.crt" $role) | b64enc | quote }}
+  tls.key: {{ index $material (printf "%s.key" $role) | b64enc | quote }}
+{{- end }}
+{{- end }}

@@ -12,7 +12,7 @@ data:
 {{- range $key, $value := $material }}
   {{ $key }}: {{ $value | b64enc | quote }}
 {{- end }}
-{{- range $role := list "authproxy" "evaluator" "dashboard" "headless" "operator" }}
+{{- range $role := list "authproxy" "evaluator" "headless" "operator" "dashboard" }}
 ---
 apiVersion: v1
 kind: Secret
@@ -23,4 +23,23 @@ type: Opaque
 data:
   client.json: {{ dict "user" $role "password" (index $material (printf "%s.password" $role)) | toJson | b64enc | quote }}
   ca.crt: {{ index $material "ca.crt" | b64enc | quote }}
+{{- end }}
+{{- if hasKey .Values.nats "tenantHints" }}
+{{- $bindings := include "gentrail.natsHintBindings" . | fromJson }}
+{{- range $id, $binding := $bindings }}
+{{- range $role := list "publisher" "subscriber" }}
+{{- $user := printf "hint-%s-%s" $id $role }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: nats-{{ $user }}
+  namespace: {{ $.Release.Namespace }}
+type: Opaque
+data:
+  client.json: {{ dict "user" $user "password" (index $material (printf "%s.password" $user)) | toJson | b64enc | quote }}
+  binding.json: {{ index $material (printf "hint-%s.binding" $id) | b64enc | quote }}
+  ca.crt: {{ index $material "ca.crt" | b64enc | quote }}
+{{- end }}
+{{- end }}
 {{- end }}

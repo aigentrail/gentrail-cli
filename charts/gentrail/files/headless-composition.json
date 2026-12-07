@@ -159,7 +159,7 @@
             "id": "protection.text",
             "version": 1,
             "component": "protection-authority",
-            "routedOwner": "local",
+            "routedOwner": "application",
             "principal": {
                 "scheme": "protection-credential",
                 "scope": "tenant_credential_destination",
@@ -170,7 +170,7 @@
             "id": "protection.administration",
             "version": 1,
             "component": "protection-administration",
-            "routedOwner": "local",
+            "routedOwner": "application",
             "principal": {
                 "scheme": "permission-authority",
                 "scope": "organization_subject",
@@ -192,10 +192,24 @@
                 "scheme": "organization-principal",
                 "scope": "organization_actor"
             }
+        },
+        {
+            "id": "audits.compliance.read",
+            "version": 1,
+            "component": "audits",
+            "routedOwner": "application",
+            "principal": {
+                "permissions": [
+                    "compliance:read"
+                ],
+                "scheme": "organization-principal",
+                "scope": "organization_actor"
+            }
         }
     ],
     "modules": {
         "rules": {
+            "authorities": [],
             "shutdown": "cancel-and-join",
             "pending": "preserve-domain-state",
             "version": 1,
@@ -207,6 +221,7 @@
             ]
         },
         "policy": {
+            "authorities": [],
             "shutdown": "cancel-and-join",
             "pending": "preserve-domain-state",
             "version": 1,
@@ -218,6 +233,7 @@
             ]
         },
         "policy-groups": {
+            "authorities": [],
             "shutdown": "cancel-and-join",
             "pending": "preserve-domain-state",
             "version": 1,
@@ -229,6 +245,7 @@
             ]
         },
         "findings": {
+            "authorities": [],
             "shutdown": "cancel-and-join",
             "pending": "preserve-domain-state",
             "version": 1,
@@ -239,6 +256,7 @@
             ]
         },
         "approvals": {
+            "authorities": [],
             "shutdown": "cancel-and-join",
             "pending": "preserve-domain-state",
             "version": 1,
@@ -249,6 +267,7 @@
             ]
         },
         "decisions": {
+            "authorities": [],
             "shutdown": "cancel-and-join",
             "pending": "preserve-domain-state",
             "version": 1,
@@ -261,6 +280,7 @@
             ]
         },
         "observations": {
+            "authorities": [],
             "shutdown": "cancel-and-join",
             "pending": "preserve-domain-state",
             "version": 1,
@@ -271,6 +291,29 @@
             ]
         },
         "integrations": {
+            "authorities": [
+                {
+                    "profile": "pii-tokenization",
+                    "whenBinding": "pii-kms"
+                }
+            ],
+            "shutdown": "cancel-and-join",
+            "pending": "preserve-domain-state",
+            "version": 1,
+            "requires": [],
+            "resources": []
+        },
+        "audits": {
+            "authorities": [
+                {
+                    "profile": "audit-evidence",
+                    "whenBinding": "evidence-s3"
+                },
+                {
+                    "profile": "trace-archive-read",
+                    "whenBinding": "trace-archive-s3"
+                }
+            ],
             "shutdown": "cancel-and-join",
             "pending": "preserve-domain-state",
             "version": 1,
@@ -289,7 +332,8 @@
         "adds": [
             "decisions",
             "observations",
-            "integrations"
+            "integrations",
+            "audits"
         ]
     },
     "auditCapture": {
@@ -316,6 +360,43 @@
                 }
             ]
         },
+        "hosted-purge": {
+            "version": 1,
+            "requires": [],
+            "resources": [],
+            "workers": [],
+            "bindings": [
+                "hosted-operator",
+                "trace-archive-s3"
+            ],
+            "shutdown": "request-context",
+            "pending": "preserve-domain-state",
+            "authorities": [
+                {
+                    "profile": "hosted-purge"
+                }
+            ]
+        },
+        "trace-archive": {
+            "version": 1,
+            "requires": [
+                "observations"
+            ],
+            "resources": [
+                "traces_sql"
+            ],
+            "workers": [],
+            "bindings": [
+                "trace-archive-s3"
+            ],
+            "shutdown": "cancel-and-join",
+            "pending": "preserve-domain-state",
+            "authorities": [
+                {
+                    "profile": "trace-archive-write"
+                }
+            ]
+        },
         "scan-events": {
             "version": 1,
             "requires": [],
@@ -325,6 +406,55 @@
             "workers": [],
             "bindings": [],
             "shutdown": "cancel-and-join",
+            "pending": "preserve-domain-state",
+            "authorities": []
+        },
+        "deployment-license": {
+            "version": 1,
+            "requires": [],
+            "resources": [
+                "application_sql"
+            ],
+            "workers": [],
+            "bindings": [
+                "human-auth",
+                "deployment-license"
+            ],
+            "shutdown": "request-context",
+            "pending": "preserve-domain-state",
+            "authorities": []
+        },
+        "product-guide": {
+            "version": 1,
+            "requires": [],
+            "resources": [],
+            "workers": [],
+            "bindings": [
+                "human-auth",
+                "product-guide-provider"
+            ],
+            "shutdown": "request-context",
+            "pending": "preserve-domain-state",
+            "authorities": [
+                {
+                    "profile": "classification"
+                }
+            ]
+        },
+        "policy-extraction": {
+            "version": 1,
+            "requires": [
+                "policy"
+            ],
+            "resources": [
+                "application_sql"
+            ],
+            "workers": [],
+            "bindings": [
+                "human-auth",
+                "policy-extraction-provider"
+            ],
+            "shutdown": "request-context",
             "pending": "preserve-domain-state",
             "authorities": []
         },
@@ -359,7 +489,6 @@
                 "integration-restoration"
             ],
             "bindings": [
-                "postgresql",
                 "evidence-storage"
             ],
             "shutdown": "cancel-and-join",
@@ -540,6 +669,16 @@
         }
     },
     "authorityProfiles": {
+        "pii-tokenization": {
+            "provider": "kms",
+            "actions": [
+                "kms:GenerateDataKey",
+                "kms:Decrypt"
+            ],
+            "bindings": [
+                "pii_key_arn"
+            ]
+        },
         "classification": {
             "provider": "bedrock",
             "actions": [
@@ -559,6 +698,35 @@
             ],
             "bindings": [
                 "ses_identity_arn"
+            ]
+        },
+        "hosted-purge": {
+            "provider": "s3",
+            "actions": [
+                "s3:DeleteObject",
+                "s3:ListBucket"
+            ],
+            "bindings": [
+                "trace_archive_bucket_arn"
+            ]
+        },
+        "trace-archive-write": {
+            "provider": "s3",
+            "actions": [
+                "s3:PutObject"
+            ],
+            "bindings": [
+                "trace_archive_bucket_arn"
+            ]
+        },
+        "trace-archive-read": {
+            "provider": "s3",
+            "actions": [
+                "s3:GetObject",
+                "s3:ListBucket"
+            ],
+            "bindings": [
+                "trace_archive_bucket_arn"
             ]
         },
         "audit-evidence": {

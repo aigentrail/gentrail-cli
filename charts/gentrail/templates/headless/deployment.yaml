@@ -6,9 +6,32 @@
 {{- end }}
 {{- $modules := .Values.headless.modules }}
 {{- $capture := .Values.headless.auditCapture.enabled }}
+{{- if .Values.headless.hostedOperations.enabled }}
+{{- if or (not .Values.headless.enabled) (not .Values.headless.routeApplications) (not .Values.dashboard.adminTokenSecretName) }}
+{{- fail "hosted operations require routed headless applications and a configured operator secret" }}
+{{- end }}
+{{- end }}
+{{- if .Values.headless.hostedTrials.enabled }}
+{{- if or (not .Values.headless.hostedOperations.enabled) .Values.dashboard.selfHosted }}
+{{- fail "hosted trials require hosted operator authority and are unavailable for self-hosted installations" }}
+{{- end }}
+{{- end }}
 {{- $integrationCommands := .Values.headless.integrationCommands.enabled }}
 {{- $recovery := .Values.headless.auditRecovery.enabled }}
 {{- $scheduled := .Values.headless.scheduledScans.enabled }}
+{{- $license := ne .Values.headless.deploymentLicense.organizationId "" }}
+{{- if and $license (or (not .Values.headless.enabled) (not .Values.headless.routeApplications) (and (not .Values.headless.companySignIn) (not (hasPrefix "https://" .Values.dashboard.baseUrl)))) }}
+{{- fail "deployment license requires routed headless and human authentication" }}
+{{- end }}
+{{- $productGuide := eq .Values.headless.productGuide.provider "bedrock" }}
+{{- if .Values.headless.policyExtraction.enabled }}
+{{- if or (not .Values.headless.enabled) (and (not .Values.headless.companySignIn) (not (hasPrefix "https://" .Values.dashboard.baseUrl))) }}
+{{- fail "policy extraction requires headless and human authentication" }}
+{{- end }}
+{{- end }}
+{{- if and $productGuide (not .Values.headless.companySignIn) (not (hasPrefix "https://" .Values.dashboard.baseUrl)) }}
+{{- fail "product guide requires shared company sign-in or an HTTPS dashboard base URL" }}
+{{- end }}
 {{- if and (or .Values.headless.auditRefresh.enabled .Values.headless.auditMonitoring.enabled $recovery $scheduled) (not .Values.headless.enabled) }}
 {{- fail "audit and scan workers require headless.enabled" }}
 {{- end }}
@@ -18,7 +41,9 @@
 {{- if or $recovery $scheduled }}
 {{- $modules = uniq (append $modules "integrations") }}
 {{- end }}
-{{- $cloud := or .Values.headless.notifications.enabled .Values.headless.classification.enabled $capture $integrationCommands $recovery $scheduled }}
+{{- $traceArchive := eq (include "gentrail.headlessTraceArchive" .) "true" }}
+{{- $auditEvidence := eq (include "gentrail.headlessAuditEvidence" .) "true" }}
+{{- $cloud := or .Values.headless.piiKmsKeyArn (eq (include "gentrail.headlessAuditCloud" .) "true") .Values.headless.notifications.enabled .Values.headless.classification.enabled $productGuide $capture $integrationCommands $recovery $scheduled }}
 {{- if and .Values.headless.enabled .Values.headless.routeApplications .Values.dashboard.enabled (hasPrefix "https://" .Values.dashboard.baseUrl) }}
 {{- if ne (toJson .Values.dashboard.companySignIn) (toJson .Values.headless.companySignIn) }}
 {{- fail "routed human authentication requires the same company sign-in configuration" }}
@@ -98,6 +123,16 @@
 {{- end }}
 {{- end }}
 {{- end }}
+{{- if .Values.headless.piiKmsKeyArn }}
+{{- if not (has "integrations" $modules) }}
+{{- fail "PII tokenization requires the integrations module" }}
+{{- end }}
+{{- if ne (index (splitList ":" .Values.headless.piiKmsKeyArn) 3) .Values.headless.piiKmsRegion }}
+{{- fail "headless PII KMS region must explicitly match the selected key ARN" }}
+{{- end }}
+{{- else if .Values.headless.piiKmsRegion }}
+{{- fail "headless PII KMS region requires a key ARN" }}
+{{- end }}
 {{- if .Values.headless.enabled }}
 {{- $resources := dict }}
 {{- if ne (toJson $composition.foundation.version) "1" }}
@@ -107,6 +142,12 @@
 {{- $_ := set $resources $resource true }}
 {{- end }}
 {{- $workers := list }}
+{{- if $license }}
+{{- $workers = append $workers "deployment-license" }}
+{{- end }}
+{{- if .Values.headless.policyExtraction.enabled }}
+{{- $workers = append $workers "policy-extraction" }}
+{{- end }}
 {{- range $selection := list (dict "selected" .Values.headless.auditRefresh.enabled "worker" "audit-refresh") (dict "selected" .Values.headless.auditMonitoring.enabled "worker" "audit-monitoring") (dict "selected" $recovery "worker" "audit-recovery") (dict "selected" $scheduled "worker" "scheduled-scans") }}
 {{- if $selection.selected }}
 {{- $workers = append $workers $selection.worker }}
@@ -127,17 +168,29 @@
 {{- if $capture }}
 {{- $workers = concat $workers (list "audit-capture" "integration-restoration" "scan-events" "evidence-recovery") }}
 {{- end }}
+{{- if $productGuide }}
+{{- $workers = append $workers "product-guide" }}
+{{- end }}
 {{- if .Values.headless.classification.enabled }}
 {{- $workers = append $workers "classification" }}
 {{- end }}
-{{- if .Values.headless.credentialRecovery.enabled }}
+{{- if eq (include "gentrail.headlessCredentialRecovery" .) "true" }}
 {{- $workers = append $workers "credential-recovery" }}
+{{- end }}
+{{- if .Values.headless.routeApplications }}
+{{- $workers = append $workers "registry-drift" }}
 {{- end }}
 {{- if .Values.headless.compliance.enabled }}
 {{- $workers = append $workers "compliance" }}
 {{- end }}
 {{- if .Values.headless.notifications.enabled }}
 {{- $workers = append $workers "notifications" }}
+{{- end }}
+{{- if $traceArchive }}
+{{- $workers = append $workers "trace-archive" }}
+{{- if .Values.headless.hostedOperations.enabled }}
+{{- $workers = append $workers "hosted-purge" }}
+{{- end }}
 {{- end }}
 {{- $workers = uniq $workers }}
 {{- range $worker := $workers }}
@@ -183,6 +236,11 @@
 {{- fail "execution admission requires application and rule storage to use the same database secret and key" }}
 {{- end }}
 {{- end }}
+{{- $ownerUpdates := dict "root" . "component" "headless" "role" "publisher" -}}
+{{- $ownerUpdateConfiguration := include "gentrail.ownerUpdateConfiguration" $ownerUpdates -}}
+{{- if and (ne $ownerUpdateConfiguration "{}") (not (hasKey $resources "broker")) -}}
+{{- fail "scoped owner updates require the native projection broker" -}}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -199,15 +257,19 @@ spec:
   template:
     metadata:
       annotations:
+{{- if ne $ownerUpdateConfiguration "{}" }}
+        checksum/owner-updates-configuration: {{ $ownerUpdateConfiguration | sha256sum }}
+{{- end }}
         checksum/composition: {{ $compositionSHA256 }}
         checksum/nats-identity: {{ include "gentrail.natsMaterial" . | sha256sum }}
+        checksum/headless-identity: {{ include "gentrail.headlessMaterial" . | sha256sum }}
 {{- if and $capture (eq .Values.mode "eks") }}
         eks.amazonaws.com/skip-containers: prepare-audit-directory,audit-capture-worker
 {{- end }}
       labels:
 {{ include "gentrail.selectorLabels" (merge (dict "component" "headless") .) | indent 8 }}
     spec:
-{{- if $cloud }}
+{{- if or $cloud $license }}
       serviceAccountName: headless
 {{- end }}
       automountServiceAccountToken: false
@@ -250,7 +312,25 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            - name: internal-tls
+              containerPort: 8443
           env:
+{{- if ne $ownerUpdateConfiguration "{}" }}
+{{- include "gentrail.ownerUpdateEnv" $ownerUpdates | nindent 12 }}
+{{- end }}
+{{- if .Values.headless.hostedOperations.enabled }}
+            - name: GENTRAIL_HOSTED_OPERATOR_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.dashboard.adminTokenSecretName | quote }}
+                  key: admin-token
+{{- end }}
+{{- if .Values.headless.hostedTrials.enabled }}
+            - name: GENTRAIL_HOSTED_TRIALS
+              value: "true"
+{{- end }}
+            - name: AIGENTRAIL_SELF_HOSTED
+              value: {{ .Values.dashboard.selfHosted | quote }}
 {{- if hasPrefix "https://" .Values.dashboard.baseUrl }}
             - name: AUTHENTICATION_ORIGIN
               value: {{ .Values.dashboard.baseUrl | quote }}
@@ -284,12 +364,20 @@ spec:
               value: "true"
             - name: GENTRAIL_SCAN_EVENT_DELIVERY
               value: "true"
+{{- end }}
+{{- if or $scanEvidence $auditEvidence }}
             - name: GENTRAIL_EVIDENCE_STORAGE
               value: {{ .Values.headless.auditCapture.evidenceStorage | quote }}
 {{- if eq .Values.headless.auditCapture.evidenceStorage "s3" }}
             - name: EVIDENCE_BUCKET
-              value: {{ .Values.s3.evidenceBucket | quote }}
+              value: {{ required "S3 evidence requires s3.evidenceBucket" .Values.s3.evidenceBucket | quote }}
 {{- end }}
+{{- end }}
+{{- if $traceArchive }}
+            - name: TRACE_ARCHIVE_BUCKET
+              value: {{ .Values.s3.traceArchiveBucket | quote }}
+            - name: TRACE_ARCHIVE_BUCKET_REGION
+              value: {{ required "trace archival requires aws.region" .Values.aws.region | quote }}
 {{- end }}
 {{- if .Values.headless.companySignIn }}
             - name: AUTHENTICATION_CONFIG_FILE
@@ -297,8 +385,12 @@ spec:
             - name: AUTHENTICATION_SECRETS_DIR
               value: /var/run/gentrail/authentication/secrets
 {{- end }}
-{{- if .Values.headless.credentialRecovery.enabled }}
+{{- if eq (include "gentrail.headlessCredentialRecovery" .) "true" }}
             - name: GENTRAIL_CREDENTIAL_RECOVERY
+              value: "true"
+{{- end }}
+{{- if .Values.headless.routeApplications }}
+            - name: GENTRAIL_REGISTRY_DRIFT
               value: "true"
 {{- end }}
 {{- if .Values.headless.compliance.enabled }}
@@ -316,22 +408,58 @@ spec:
 {{- if .Values.headless.classification.enabled }}
             - name: GENTRAIL_TOOL_CLASSIFICATION
               value: bedrock
-{{- if .Values.headless.classification.policySecretName }}
+{{- end }}
+{{- if $license }}
+            - name: GENTRAIL_LICENSE_ORGANIZATION_ID
+              value: {{ .Values.headless.deploymentLicense.organizationId | quote }}
+            - name: GENTRAIL_LICENSE_SECRET_NAME
+              value: {{ .Values.license.secretRef | quote }}
+{{- end }}
+{{- if $productGuide }}
+            - name: GENTRAIL_PRODUCT_GUIDE
+              value: {{ .Values.headless.productGuide.provider | quote }}
+{{- end }}
+{{- if .Values.headless.policyExtraction.enabled }}
+            - name: POLICY_ENGINE_URL
+              value: "http://policy-engine:8100"
+{{- if .Values.headless.policyExtraction.policySecretName }}
+            - name: GENTRAIL_POLICY_EXTRACTION_POLICY_FILE
+              value: /var/run/gentrail/policy-extraction/policy.json
+{{- end }}
+{{- end }}
+{{- if and .Values.headless.classification.enabled .Values.headless.classification.policySecretName }}
             - name: GENTRAIL_AGENT_POLICY_FILE
               value: /var/run/gentrail/classification/policy.json
 {{- end }}
+{{- if and $productGuide .Values.headless.productGuide.policySecretName }}
+            - name: GENTRAIL_PRODUCT_GUIDE_POLICY_FILE
+              value: /var/run/gentrail/product-guide/policy.json
 {{- end }}
 {{- if $cloud }}
             - name: AWS_REGION
-              value: {{ required "headless cloud workers require a region" (ternary .Values.aws.region (default .Values.aws.region .Values.headless.notifications.region) (or .Values.headless.classification.enabled $capture $integrationCommands $recovery $scheduled)) | quote }}
+              value: {{ required "headless cloud workers require a region" (ternary .Values.aws.region (default .Values.aws.region .Values.headless.notifications.region) (or .Values.headless.classification.enabled $productGuide $capture $integrationCommands $recovery $scheduled)) | quote }}
             - name: AWS_EC2_METADATA_DISABLED
               value: "true"
 {{- if and (eq .Values.mode "k3s") }}
 {{ include "gentrail.irsaEnv" .Values.irsa.headless | indent 12 }}
 {{- end }}
 {{- end }}
+{{- if .Values.headless.piiKmsKeyArn }}
+            - name: GENTRAIL_PII_KMS_KEY_ARN
+              value: {{ .Values.headless.piiKmsKeyArn | quote }}
+            - name: GENTRAIL_PII_KMS_REGION
+              value: {{ .Values.headless.piiKmsRegion | quote }}
+{{- end }}
             - name: HEADLESS_LISTEN_ADDRESS
               value: "0.0.0.0:8080"
+            - name: HEADLESS_INTERNAL_LISTEN_ADDRESS
+              value: "0.0.0.0:8443"
+            - name: HEADLESS_CA_FILE
+              value: /var/run/gentrail/headless/ca.crt
+            - name: HEADLESS_SERVER_CERT_FILE
+              value: /var/run/gentrail/headless/tls.crt
+            - name: HEADLESS_SERVER_KEY_FILE
+              value: /var/run/gentrail/headless/tls.key
             - name: GENTRAIL_MODULES
               value: {{ join "," $modules | quote }}
             - name: GENTRAIL_COMPOSITION_SHA256
@@ -379,6 +507,17 @@ spec:
             tcpSocket: { port: http }
             periodSeconds: 30
           volumeMounts:
+{{- if ne $ownerUpdateConfiguration "{}" }}
+{{- include "gentrail.ownerUpdateMounts" $ownerUpdates | nindent 12 }}
+{{- end }}
+            - name: headless-identity
+              mountPath: /var/run/gentrail/headless
+              readOnly: true
+{{- if $license }}
+            - name: deployment-license-token
+              mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+              readOnly: true
+{{- end }}
 {{- if $capture }}
             - name: audit-capture-runtime
               mountPath: /run/gentrail-capture
@@ -389,6 +528,16 @@ spec:
               readOnly: true
             - name: headless-authentication-secrets
               mountPath: /var/run/gentrail/authentication/secrets
+              readOnly: true
+{{- end }}
+{{- if and $productGuide .Values.headless.productGuide.policySecretName }}
+            - name: product-guide-policy
+              mountPath: /var/run/gentrail/product-guide
+              readOnly: true
+{{- end }}
+{{- if and .Values.headless.policyExtraction.enabled .Values.headless.policyExtraction.policySecretName }}
+            - name: policy-extraction-policy
+              mountPath: /var/run/gentrail/policy-extraction
               readOnly: true
 {{- end }}
 {{- if and .Values.headless.classification.enabled .Values.headless.classification.policySecretName }}
@@ -427,6 +576,25 @@ spec:
               mountPath: /run/gentrail-capture
 {{- end }}
       volumes:
+{{- if ne $ownerUpdateConfiguration "{}" }}
+{{- include "gentrail.ownerUpdateVolumes" $ownerUpdates | nindent 8 }}
+{{- end }}
+        - name: headless-identity
+          secret:
+            secretName: headless-server
+            defaultMode: 0440
+{{- if $license }}
+        - name: deployment-license-token
+          projected:
+            defaultMode: 288
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items: [{key: ca.crt, path: ca.crt}]
+              - downwardAPI:
+                  items: [{path: namespace, fieldRef: {fieldPath: metadata.namespace}}]
+{{- end }}
 {{- if $capture }}
         - name: audit-capture-runtime
           emptyDir:
@@ -444,6 +612,22 @@ spec:
           secret:
             secretName: {{ .Values.headless.companySignIn.clientSecretName }}
             defaultMode: 288
+{{- end }}
+{{- if and $productGuide .Values.headless.productGuide.policySecretName }}
+        - name: product-guide-policy
+          secret:
+            secretName: {{ .Values.headless.productGuide.policySecretName | quote }}
+            items:
+              - key: policy.json
+                path: policy.json
+{{- end }}
+{{- if and .Values.headless.policyExtraction.enabled .Values.headless.policyExtraction.policySecretName }}
+        - name: policy-extraction-policy
+          secret:
+            secretName: {{ .Values.headless.policyExtraction.policySecretName | quote }}
+            items:
+              - key: policy.json
+                path: policy.json
 {{- end }}
 {{- if and .Values.headless.classification.enabled .Values.headless.classification.policySecretName }}
         - name: classification-policy

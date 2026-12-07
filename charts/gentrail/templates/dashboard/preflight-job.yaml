@@ -28,9 +28,9 @@ spec:
 {{ include "gentrail.imagePullSecrets" . | indent 6 }}
       containers:
         - name: verify
-          image: {{ include "gentrail.image" (merge (dict "component" "dashboard") .) }}
+          image: {{ include "gentrail.image" (merge (dict "component" "headless") .) }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: ["/bin/dashboard-verify"]
+          command: ["/bin/deployment-verify"]
           env:
             - name: DATABASE_URL
               valueFrom:

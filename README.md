@@ -42,11 +42,11 @@ Run `gentrail` to open the menu:
 - **Deploy Gentrail:** configure AWS credentials, choose a profile, and review
   the target account and resources before confirming.
 
-| Profile | Runtime | Storage |
-| --- | --- | --- |
-| `local` | Your computer | SQLite and local files |
-| `standard` | One ARM64 k3s node | Private RDS PostgreSQL, persistent NATS, S3 |
-| `enterprise` | EKS | Managed PostgreSQL, S3, KMS |
+| Profile      | Runtime            | Storage                                     |
+| ------------ | ------------------ | ------------------------------------------- |
+| `local`      | Your computer      | SQLite and local files                      |
+| `standard`   | One ARM64 k3s node | Private RDS PostgreSQL, persistent NATS, S3 |
+| `enterprise` | EKS                | Managed PostgreSQL, S3, KMS                 |
 
 Local data stays in `~/.gentrail` unless configured otherwise. Agent activity
 requires a license. Application traces and model usage use the

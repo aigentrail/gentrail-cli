@@ -1,11 +1,11 @@
-{{- if .Values.dashboard.enabled }}
+{{- if and .Values.headless.enabled (ne .Values.headless.deploymentLicense.organizationId "") }}
 # The in-product license upload patches exactly one secret: the mounted
 # license that every service hot-reloads. get+patch on that one name, nothing
-# else, so a compromised dashboard cannot read or touch any other secret.
+# else, so the selected license owner cannot read or touch any other secret.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: dashboard-license-writer
+  name: headless-license-writer
   namespace: {{ .Release.Namespace }}
 rules:
   - apiGroups: [""]
@@ -16,15 +16,15 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: dashboard-license-writer
+  name: headless-license-writer
   namespace: {{ .Release.Namespace }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: dashboard-license-writer
+  name: headless-license-writer
 subjects:
   - kind: ServiceAccount
-    name: dashboard
+    name: headless
     namespace: {{ .Release.Namespace }}
 
 {{- end }}

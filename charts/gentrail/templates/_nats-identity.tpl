@@ -16,19 +16,23 @@
 {{- $_ := set $material "ca.crt" $authority.Cert -}}
 {{- $_ := set $material "server.crt" $certificate.Cert -}}
 {{- $_ := set $material "server.key" $certificate.Key -}}
-{{- range $role := list "authproxy" "evaluator" "dashboard" "headless" "operator" "cluster" -}}
+{{- range $role := list "authproxy" "evaluator" "headless" "operator" "dashboard" "cluster" -}}
 {{- $_ := set $material (printf "%s.password" $role) (randAlphaNum 64) -}}
 {{- end -}}
+{{- end -}}
+{{- if not (hasKey $material "dashboard.password") -}}
+{{- $_ := set $material "dashboard.password" (randAlphaNum 64) -}}
 {{- end -}}
 {{- range $key := list "ca.crt" "server.crt" "server.key" -}}
 {{- $_ := required (printf "NATS material missing %s" $key) (index $material $key) -}}
 {{- end -}}
-{{- range $role := list "authproxy" "evaluator" "dashboard" "headless" "operator" "cluster" -}}
+{{- range $role := list "authproxy" "evaluator" "headless" "operator" "dashboard" "cluster" -}}
 {{- $password := required (printf "NATS material missing %s identity" $role) (index $material (printf "%s.password" $role)) -}}
 {{- if or (lt (len $password) 32) (gt (len $password) 256) -}}
 {{- fail "NATS credential length invalid" -}}
 {{- end -}}
 {{- end -}}
+{{- include "gentrail.natsHintMaterial" (dict "root" . "material" $material) -}}
 {{- $_ := set .Values "_natsMaterial" $material -}}
 {{- end -}}
 {{- toJson .Values._natsMaterial -}}
@@ -54,11 +58,33 @@
     defaultMode: 0440
 {{- end -}}
 
+{{- define "gentrail.natsConfigChecksum" -}}
+{{- $mode := .Values.nats.configUpdateMode | default "restart" -}}
+{{- if eq $mode "restart" -}}
+{{- include (print .Template.BasePath "/nats/config.yaml") . | sha256sum -}}
+{{- else if eq $mode "scoped-reload" -}}
+{{- $material := include "gentrail.natsMaterial" . | fromJson -}}
+{{- $ordinary := dict -}}
+{{- range $key, $value := $material -}}
+{{- if not (hasPrefix "hint-" $key) -}}
+{{- $_ := set $ordinary $key $value -}}
+{{- end -}}
+{{- end -}}
+{{- $values := deepCopy .Values -}}
+{{- $_ := set $values "_natsMaterial" $ordinary -}}
+{{- $_ := set $values.nats "tenantHints" (dict "enabled" false "bindings" dict) -}}
+{{- $root := merge (dict "Values" $values) (omit . "Values") -}}
+{{- include (print .Template.BasePath "/nats/config.yaml") $root | sha256sum -}}
+{{- else -}}
+{{- fail "unsupported NATS configuration update mode" -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "gentrail.natsConfig" -}}
 port: 4222
 client_advertise: "nats:4222"
 http: "127.0.0.1:8222"
-max_payload: 1048576
+max_payload: 8388608
 tls {
   cert_file: /etc/nats/server.crt
   key_file: /etc/nats/server.key
@@ -70,11 +96,14 @@ authorization {
   users: [
   {{- $material := include "gentrail.natsMaterial" . | fromJson }}
   {{- $permissions := required "NATS permissions file is required" (.Files.Get "files/nats-permissions.json") | mustFromJson }}
-  {{- range $role := list "authproxy" "evaluator" "dashboard" "headless" "operator" }}
+  {{- range $role := list "authproxy" "evaluator" "headless" "operator" "dashboard" }}
   {{- $policy := required (printf "NATS permissions missing for %s" $role) (index $permissions $role) }}
   {{- $_ := required "NATS publish permissions missing" $policy.publish }}
   {{- $_ := required "NATS subscribe permissions missing" $policy.subscribe }}
     {user: {{ $role | quote }}, password: {{ index $material (printf "%s.password" $role) | quote }}, permissions: {{ $policy | toRawJson }}},
+  {{- end }}
+  {{- if hasKey .Values.nats "tenantHints" }}
+  {{- include "gentrail.natsHintUsers" (dict "root" . "material" $material) }}
   {{- end }}
   ]
 }

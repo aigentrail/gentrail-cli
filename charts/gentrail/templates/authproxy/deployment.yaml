@@ -33,6 +33,19 @@ spec:
             - name: otlp
               containerPort: 4318
           env:
+{{- with include "gentrail.saasProfileEnv" . }}
+{{ . | indent 12 }}
+{{- end }}
+{{- if .Values.authproxy.piiOutageMetricsEnvironment }}
+{{- if not .Values.irsa.authproxy }}
+{{- fail "PII outage metrics require a dedicated authproxy IAM role" }}
+{{- end }}
+            - name: PII_OUTAGE_METRICS_ENVIRONMENT
+              value: {{ .Values.authproxy.piiOutageMetricsEnvironment | quote }}
+            - name: AWS_REGION
+              value: {{ .Values.aws.region | quote }}
+{{ include "gentrail.irsaEnv" .Values.irsa.authproxy | indent 12 }}
+{{- end }}
             - name: PORT
               value: "4318"
             - name: EVENT_BUS
@@ -59,9 +72,15 @@ spec:
             initialDelaySeconds: 30
             periodSeconds: 30
           volumeMounts:
+{{- if .Values.authproxy.piiOutageMetricsEnvironment }}
+{{ include "gentrail.irsaTokenMount" . | indent 12 }}
+{{- end }}
 {{- include "gentrail.natsClientMount" . | nindent 12 }}
 {{- include "gentrail.licenseMount" . | nindent 12 }}
       volumes:
+{{- if .Values.authproxy.piiOutageMetricsEnvironment }}
+{{ include "gentrail.irsaTokenVolume" . | indent 8 }}
+{{- end }}
 {{- include "gentrail.natsClientVolume" (dict "role" "authproxy") | nindent 8 }}
 {{- include "gentrail.licenseVolume" . | nindent 8 }}
 

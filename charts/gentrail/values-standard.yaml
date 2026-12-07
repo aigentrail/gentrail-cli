@@ -19,11 +19,5 @@ nats:
   replicas: 1
   storage: persistent
   jetstreamSize: 5Gi
-docsServer:
-  enabled: false
 sidecar:
-  enabled: false
-marketingConsole:
-  enabled: false
-metabaseSync:
   enabled: false

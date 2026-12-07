@@ -40,7 +40,6 @@ irsa:
   rdsBootstrap: ""
   evaluator: ""
   authproxy: ""
-  docsServer: ""
 # Single node: one of everything, single NATS node (its JetStream PVC is the sole
 # copy, which is correct for single-node). policy-engine stays off (it needs Bedrock).
 nats:
@@ -48,7 +47,6 @@ nats:
   jetstreamSize: 5Gi
 dashboard:
   replicaCount: 1
-  auditLoop: true
   selfHosted: false
 evaluator:
   replicaCount: 1
@@ -58,8 +56,6 @@ policyEngine:
   replicaCount: 0
 # Own-cloud-only extras: never on a BYOC appliance.
 cloudflared:
-  enabled: false
-docsServer:
   enabled: false
 # No ALB on the appliance. Leaving ingress hosts empty still renders the ALB Ingress
 # object, but on k3s with the AWS LB controller absent it is inert (no ALB created);

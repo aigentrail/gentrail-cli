@@ -17,7 +17,7 @@ spec:
       labels:
 {{ include "gentrail.selectorLabels" (merge (dict "component" "nats") .) | indent 8 }}
       annotations:
-        checksum/config: {{ include (print $.Template.BasePath "/nats/config.yaml") . | sha256sum }}
+        checksum/config: {{ include "gentrail.natsConfigChecksum" . }}
     spec:
       automountServiceAccountToken: false
       securityContext:
