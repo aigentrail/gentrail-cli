@@ -19,10 +19,10 @@ image:
   # dev deploy overrides this to ghcr in infra/k3s-apps. publish-deploy.yml mirrors every
   # release tag from ghcr to this registry.
   registry: public.ecr.aws/p6a2v1k1
-  tag: v0.15.12
+  tag: v0.15.14
   pullPolicy: IfNotPresent
   pullSecret: ""
-  references: {"audit-capture-worker":"public.ecr.aws/p6a2v1k1/audit-capture-worker@sha256:055a016dde674f040cca8867e3ad47eab93bcaed32ae7b8f7dc57309d0486577","authproxy":"public.ecr.aws/p6a2v1k1/authproxy@sha256:27e90878b61122763609a2cc53772ec6a8ea922fe4e597832219bed567749c54","dashboard":"public.ecr.aws/p6a2v1k1/dashboard@sha256:208a992ec1a68a6f14759e1012ce52f8e2f3db026d23def85d738e0b7cd70a63","evaluator":"public.ecr.aws/p6a2v1k1/evaluator@sha256:c726b2d2b51b5575fad3f1183380606c3ff02d9f5ebdcd54f039f26f3a4e0998","exporter":"public.ecr.aws/p6a2v1k1/exporter@sha256:2e7a1745c0d3e1121c7325ac17213fff096a4dc97455e63167118e5d3dc88ae1","headless":"public.ecr.aws/p6a2v1k1/headless@sha256:3abc04c6c2322a1680d084b14b42fbac11f582fa7dcdb0451015125d1afb95fb","policy-engine":"public.ecr.aws/p6a2v1k1/policy-engine@sha256:2ce61b4b9cc431984977019484ab4a0a744fc687d6cec53ff9b1f21c3a37d1b1"}
+  references: {"audit-capture-worker":"public.ecr.aws/p6a2v1k1/audit-capture-worker@sha256:055a016dde674f040cca8867e3ad47eab93bcaed32ae7b8f7dc57309d0486577","authproxy":"public.ecr.aws/p6a2v1k1/authproxy@sha256:27e90878b61122763609a2cc53772ec6a8ea922fe4e597832219bed567749c54","dashboard":"public.ecr.aws/p6a2v1k1/dashboard@sha256:eba06833fddc538676b09ae47b38bfca3fcf2176d8848aa570af6e9878716817","evaluator":"public.ecr.aws/p6a2v1k1/evaluator@sha256:c726b2d2b51b5575fad3f1183380606c3ff02d9f5ebdcd54f039f26f3a4e0998","exporter":"public.ecr.aws/p6a2v1k1/exporter@sha256:2e7a1745c0d3e1121c7325ac17213fff096a4dc97455e63167118e5d3dc88ae1","headless":"public.ecr.aws/p6a2v1k1/headless@sha256:79aa15e5bd3d6a49db3d9e088f2a01ce914f8aa87daaaf68fedbafa617e300e4","policy-engine":"public.ecr.aws/p6a2v1k1/policy-engine@sha256:59e8f80e73e5c7f3ca6a09a149dea2ef760f8acb07987b0d866ec460a13e7515"}
 ingress:
   # Set by the production bootstrap from the substrate outputs: CloudFormation
   # owns the load balancers, the chart only binds pods into their target groups.
