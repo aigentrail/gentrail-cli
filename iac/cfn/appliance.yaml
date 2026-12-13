@@ -38,6 +38,11 @@ Parameters:
     Default: 2555
     MinValue: 1
     MaxValue: 36500
+  DashboardOrigin:
+    Type: String
+    Default: ""
+    AllowedPattern: ^$|^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,63}$
+    Description: Existing HTTPS dashboard origin for authenticated integration commands. Empty keeps the SSM-only configuration.
   TunnelToken:
     Type: String
     Default: ""
@@ -995,9 +1000,13 @@ Resources:
               k3s kubectl -n gentrail create secret generic gentrail-cloudflared --from-file=token=/opt/gentrail/tunnel.token --dry-run=client -o yaml | k3s kubectl apply -f -
               TUNNEL_SET="--set cloudflared.enabled=true --set cloudflared.replicaCount=1"
             fi
+            INTEGRATION_SET=""
+            if [ -n "${DashboardOrigin}" ]; then
+              INTEGRATION_SET="--set-string dashboard.baseUrl=${DashboardOrigin} --set headless.integrationCommands.enabled=true --set-string headless.integrationCommands.ingestionEndpoint=${SdkEndpointUrl}"
+            fi
             LICENSE_SET=""
             if [ -f /opt/gentrail/license.jwt ]; then LICENSE_SET="--set-file license.jwt=/opt/gentrail/license.jwt"; fi
-            helm upgrade --install gentrail "$CHART" --namespace gentrail -f "$CHART/values-standard.yaml" --set createNamespace=false --set aws.region=${AWS::Region} --set dashboard.awsAccountId=${AWS::AccountId} --set dashboard.scannerRoleArn=arn:${AWS::Partition}:iam::${AWS::AccountId}:role/$SCANNER_ROLE --set privateWorkloadEndpoint.url=${SdkEndpointUrl} --set rds.endpoint=${RdsInstance.Endpoint.Address}:${RdsInstance.Endpoint.Port} --set rds.secretArn=${RdsInstance.MasterUserSecret.SecretArn} --set s3.evidenceBucket=${EvidenceBucket} --set s3.traceArchiveBucket=${TraceArchiveBucket} --set dashboard.piiKmsKeyArn=${PiiTokenizationKeyArn} --set dashboard.piiKmsRegion=${PiiTokenizationKeyRegion} --set irsa.dashboard=arn:${AWS::Partition}:iam::${AWS::AccountId}:role/$DASHBOARD_ROLE --set irsa.headless=arn:${AWS::Partition}:iam::${AWS::AccountId}:role/$HEADLESS_ROLE --set irsa.policyEngine=arn:${AWS::Partition}:iam::${AWS::AccountId}:role/$EXTRACTOR_ROLE --set irsa.rdsBootstrap=arn:${AWS::Partition}:iam::${AWS::AccountId}:role/$BOOTSTRAP_ROLE $LICENSE_SET $TUNNEL_SET --wait --wait-for-jobs --timeout 15m
+            helm upgrade --install gentrail "$CHART" --namespace gentrail -f "$CHART/values-standard.yaml" --set createNamespace=false --set aws.region=${AWS::Region} --set dashboard.awsAccountId=${AWS::AccountId} --set dashboard.scannerRoleArn=arn:${AWS::Partition}:iam::${AWS::AccountId}:role/$SCANNER_ROLE --set privateWorkloadEndpoint.url=${SdkEndpointUrl} --set rds.endpoint=${RdsInstance.Endpoint.Address}:${RdsInstance.Endpoint.Port} --set rds.secretArn=${RdsInstance.MasterUserSecret.SecretArn} --set s3.evidenceBucket=${EvidenceBucket} --set s3.traceArchiveBucket=${TraceArchiveBucket} --set dashboard.piiKmsKeyArn=${PiiTokenizationKeyArn} --set dashboard.piiKmsRegion=${PiiTokenizationKeyRegion} --set irsa.dashboard=arn:${AWS::Partition}:iam::${AWS::AccountId}:role/$DASHBOARD_ROLE --set irsa.headless=arn:${AWS::Partition}:iam::${AWS::AccountId}:role/$HEADLESS_ROLE --set irsa.policyEngine=arn:${AWS::Partition}:iam::${AWS::AccountId}:role/$EXTRACTOR_ROLE --set irsa.rdsBootstrap=arn:${AWS::Partition}:iam::${AWS::AccountId}:role/$BOOTSTRAP_ROLE $LICENSE_SET $TUNNEL_SET $INTEGRATION_SET --wait --wait-for-jobs --timeout 15m
             INSTALL
             chmod 600 /opt/gentrail/fetch.sh /opt/gentrail/install.sh
 

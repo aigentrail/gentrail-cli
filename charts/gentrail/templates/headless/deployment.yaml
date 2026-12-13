@@ -50,9 +50,6 @@
 {{- end }}
 {{- end }}
 {{- if $integrationCommands }}
-{{- if not (has "integrations" $modules) }}
-{{- fail "integration commands require the integrations module" }}
-{{- end }}
 {{- $_ := required "integration commands require an ingestion endpoint" .Values.headless.integrationCommands.ingestionEndpoint }}
 {{- if and .Values.dashboard.enabled .Values.headless.routeApplications }}
 {{- if or .Values.dashboard.companySignIn .Values.headless.companySignIn }}
@@ -122,6 +119,9 @@
 {{- fail "dashboard application routing requires rules, policy, policy-groups, findings and approvals" }}
 {{- end }}
 {{- end }}
+{{- end }}
+{{- if and $integrationCommands (not (has "integrations" $modules)) }}
+{{- fail "integration commands require the integrations module" }}
 {{- end }}
 {{- if .Values.headless.piiKmsKeyArn }}
 {{- if not (has "integrations" $modules) }}

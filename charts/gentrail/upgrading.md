@@ -10,6 +10,45 @@ Interrupted Standard updates keep running in AWS; reconnect using the printed
 operator machine, which must remain connected until completion or rollback.
 Windows ARM64 uses the verified x64 Helm tool through Windows emulation.
 
+### Standard: upgrade from v0.15.4 and connect an AWS account
+
+Download the new [Gentrail CLI](https://github.com/aigentrail/gentrail-cli/releases)
+for your workstation first. The v0.15.4 CLI does not have the
+`--dashboard-origin` option. Confirm a recent backup and allow for a brief
+restart. Use the existing installation in Account A. Do not run `install` again.
+
+Use your actual HTTPS dashboard origin without a path or trailing slash.
+The update does not create DNS records or configure TLS. If you only have an
+SSM tunnel, arrange a trusted HTTPS origin before enabling this connection.
+
+```sh
+gentrail version
+gentrail update --stack STACK --region REGION --profile PROFILE \
+  --dashboard-origin https://dashboard.example.com --check
+gentrail update --stack STACK --region REGION --profile PROFILE \
+  --dashboard-origin https://dashboard.example.com
+```
+
+Confirm that the check identifies the right installation and a newer release.
+Include the origin on the first upgrade. Running the same version again does
+not change its configuration. For a prerelease, add `--version TAG` to both
+commands using the exact tag you downloaded.
+
+1. Sign in at that origin and open **Integrations → AWS**. Enter Account B's
+   12-digit ID and the region containing the AgentCore runtime.
+1. In Account B, use the dashboard link to create the inventory role. Verify
+   that it trusts the exact Account A command owner shown in the dashboard.
+1. In Account A, use the second link to grant that owner permission to assume
+   the new role. Keep the same external ID in both stacks. Wait for both stacks
+   to complete. If a role already exists, review a change set for the existing
+   stack instead of creating a duplicate.
+1. Return to the dashboard, verify and save the connection, then open Account B.
+   Check that the runtime ID and region match the AgentCore console.
+
+Inventory access only lists resources. To collect traces, configure a separate
+OpenTelemetry exporter with a telemetry credential and a reachable Gentrail
+destination at `/v1/traces`.
+
 ### First D3 upgrade
 
 `v0.14.0-rc.1` establishes a new deployment baseline. For an older deployment,
@@ -101,7 +140,7 @@ license material. Record the current revision for recovery.
 umask 077
 mkdir gentrail-upgrade
 cd gentrail-upgrade
-TARGET_VERSION=v0.15.14
+TARGET_VERSION=v0.15.15-rc.2
 helm get values gentrail --namespace gentrail -o yaml > current-values.yaml
 helm history gentrail --namespace gentrail > history-before.txt
 git clone --depth 1 --branch "$TARGET_VERSION" \
@@ -118,7 +157,7 @@ version if you chose another release:
 
 ```yaml
 image:
-  tag: v0.15.14
+  tag: v0.15.15-rc.2
 ```
 
 If `image.references` contains digest-pinned overrides, update each enabled
