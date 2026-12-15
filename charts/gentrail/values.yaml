@@ -19,7 +19,7 @@ image:
   # dev deploy overrides this to ghcr in infra/k3s-apps. publish-deploy.yml mirrors every
   # release tag from ghcr to this registry.
   registry: public.ecr.aws/p6a2v1k1
-  tag: v0.15.15-rc.5
+  tag: v0.15.15
   pullPolicy: IfNotPresent
   pullSecret: ""
   references: {"audit-capture-worker":"public.ecr.aws/p6a2v1k1/audit-capture-worker@sha256:055a016dde674f040cca8867e3ad47eab93bcaed32ae7b8f7dc57309d0486577","authproxy":"public.ecr.aws/p6a2v1k1/authproxy@sha256:1f59683dfbaa44f4aef6cf838b3f1a878f87f4e2d535e6ae37f8ceb827cbf352","dashboard":"public.ecr.aws/p6a2v1k1/dashboard@sha256:13bd20650bb2163773b697dbf380543891f22fe4eb0bf6fd6dadbfbd7f15c533","evaluator":"public.ecr.aws/p6a2v1k1/evaluator@sha256:13e52c3ba7b6349882efa5eabd29f4a2421dadaffc2c59e3d464dbfd3b1267ec","exporter":"public.ecr.aws/p6a2v1k1/exporter@sha256:57bd0349ca9e5e85ee5d4871e691e9b9a90d25fe217d7a0eb7490d20f8fa548c","headless":"public.ecr.aws/p6a2v1k1/headless@sha256:70ee28b837b997d518e882b2f26f19bb0f88a846db1ee00ccf21adba05ff952b","policy-engine":"public.ecr.aws/p6a2v1k1/policy-engine@sha256:4fc4836933a762c44461245068903188699bd6e031776b622f4f78f2c3cefc5f"}
