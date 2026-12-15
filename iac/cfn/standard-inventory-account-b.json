@@ -1,0 +1,156 @@
+{
+    "AWSTemplateFormatVersion": "2010-09-09",
+    "Description": "Trust one exact Standard appliance workload role for read-only Bedrock agent inventory in one selected region",
+    "Parameters": {
+        "ApplianceRoleArn": {
+            "Description": "Use the exact Account A HeadlessIrsaRole ARN reported by the Standard integration command owner, including its IAM path",
+            "Type": "String",
+            "AllowedPattern": "arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+"
+        },
+        "ExternalId": {
+            "Type": "String",
+            "MinLength": 2,
+            "MaxLength": 1024,
+            "AllowedPattern": "[A-Za-z0-9_+=,.@:/-]+",
+            "Description": "Exact ExternalId approved for this one A/B binding; use the same value in A, B and the existing read-only discovery request"
+        },
+        "InventoryRoleName": {
+            "Type": "String",
+            "Default": "",
+            "Description": "Leave empty for the region-specific role used by the dashboard",
+            "AllowedPattern": "^$|^[A-Za-z0-9+=,.@_-]{1,64}$"
+        },
+        "BedrockRegion": {
+            "Type": "String",
+            "Description": "Only this Bedrock region is inventoried; choose the same value in the application",
+            "AllowedValues": [
+                "us-east-1",
+                "us-west-2",
+                "eu-west-1",
+                "eu-west-2",
+                "eu-central-1",
+                "ap-southeast-1",
+                "ap-southeast-2",
+                "ap-northeast-1",
+                "ca-central-1"
+            ]
+        }
+    },
+    "Conditions": {
+        "UseRegionalName": {
+            "Fn::Equals": [
+                {
+                    "Ref": "InventoryRoleName"
+                },
+                ""
+            ]
+        }
+    },
+    "Resources": {
+        "InventoryRole": {
+            "Type": "AWS::IAM::Role",
+            "Properties": {
+                "RoleName": {
+                    "Fn::If": [
+                        "UseRegionalName",
+                        {
+                            "Fn::Sub": "gentrail-bedrock-inventory-${BedrockRegion}"
+                        },
+                        {
+                            "Ref": "InventoryRoleName"
+                        }
+                    ]
+                },
+                "MaxSessionDuration": 3600,
+                "AssumeRolePolicyDocument": {
+                    "Version": "2012-10-17",
+                    "Statement": [
+                        {
+                            "Effect": "Allow",
+                            "Principal": {
+                                "AWS": {
+                                    "Ref": "ApplianceRoleArn"
+                                }
+                            },
+                            "Action": "sts:AssumeRole",
+                            "Condition": {
+                                "StringEquals": {
+                                    "sts:ExternalId": {
+                                        "Ref": "ExternalId"
+                                    }
+                                }
+                            }
+                        }
+                    ]
+                },
+                "Policies": [
+                    {
+                        "PolicyName": "bedrock-agent-inventory",
+                        "PolicyDocument": {
+                            "Version": "2012-10-17",
+                            "Statement": [
+                                {
+                                    "Effect": "Allow",
+                                    "Action": "bedrock:ListAgents",
+                                    "Resource": "*",
+                                    "Condition": {
+                                        "StringEquals": {
+                                            "aws:RequestedRegion": {
+                                                "Ref": "BedrockRegion"
+                                            }
+                                        }
+                                    }
+                                },
+                                {
+                                    "Effect": "Allow",
+                                    "Action": [
+                                        "bedrock-agentcore:ListAgentRuntimes",
+                                        "bedrock-agentcore:ListGateways",
+                                        "bedrock-agentcore:ListMemories"
+                                    ],
+                                    "Resource": "*",
+                                    "Condition": {
+                                        "StringEquals": {
+                                            "aws:RequestedRegion": {
+                                                "Ref": "BedrockRegion"
+                                            }
+                                        }
+                                    }
+                                },
+                                {
+                                    "Effect": "Allow",
+                                    "Action": [
+                                        "bedrock:ListAgentAliases",
+                                        "bedrock:ListAgentActionGroups",
+                                        "bedrock:GetAgentActionGroup"
+                                    ],
+                                    "Resource": {
+                                        "Fn::Sub": "arn:${AWS::Partition}:bedrock:${BedrockRegion}:${AWS::AccountId}:agent/*"
+                                    },
+                                    "Condition": {
+                                        "StringEquals": {
+                                            "aws:RequestedRegion": {
+                                                "Ref": "BedrockRegion"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "Outputs": {
+        "InventoryRoleArn": {
+            "Description": "Exact B role ARN for the matching A grant and application binding",
+            "Value": {
+                "Fn::GetAtt": [
+                    "InventoryRole",
+                    "Arn"
+                ]
+            }
+        }
+    }
+}

@@ -12,27 +12,57 @@ Windows ARM64 uses the verified x64 Helm tool through Windows emulation.
 
 ### Standard: upgrade from v0.15.4 and connect an AWS account
 
-Download the new [Gentrail CLI](https://github.com/aigentrail/gentrail-cli/releases)
-for your workstation first. The v0.15.4 CLI does not have the
-`--dashboard-origin` option. Confirm a recent backup and allow for a brief
-restart. Use the existing installation in Account A. Do not run `install` again.
+The [Linux client prompts](client-handoff.md) cover the direct upgrade and
+separate monitoring setup. They remain drafts until the full release flow is
+qualified. The procedures below do not turn a prerelease into supported stable.
+
+Confirm the existing stack has `Tier=standard` and the expected EC2 `InstanceId`
+in Account A. This is not a native or self-managed upgrade. Do not reinstall.
+Check the latest published stable [Gentrail release](https://github.com/aigentrail/gentrail-cli/releases).
+For AgentCore monitoring, require regional runtime inventory, Standard dashboard
+origin/workload identity support and a supported authenticated exporter/network
+path from the real runtime to Gentrail. `v0.15.14` lacks AgentCore discovery.
+Do not use it as an intermediate upgrade for this flow. If supported stable
+lacks any prerequisite, stop. A published prerelease is not a stable substitute.
+
+Verify the workstation CLI, Linux ARM64 worker, chart and deployment manifest
+against the same tag's `SHA256SUMS`. Use that exact `TAG` below. The v0.15.4
+CLI lacks `--dashboard-origin`. Confirm a recent backup and allow for a brief
+restart. If the pinned CLI lists `doctor`, run it with the same stack, region
+and profile first. The preview sends an SSM command and may save a local target.
 
 Use your actual HTTPS dashboard origin without a path or trailing slash.
 The update does not create DNS records or configure TLS. If you only have an
 SSM tunnel, arrange a trusted HTTPS origin before enabling this connection.
+Review telemetry reachability before applying too. An Account A private Lattice
+endpoint is not automatically reachable from Account B. The single application
+update must include all appliance-side settings needed for the chosen supported
+route. Do not plan a same-version repair or silently replace a custom endpoint.
 
 ```sh
 gentrail version
 gentrail update --stack STACK --region REGION --profile PROFILE \
-  --dashboard-origin https://dashboard.example.com --check
-gentrail update --stack STACK --region REGION --profile PROFILE \
-  --dashboard-origin https://dashboard.example.com
+  --version TAG --dashboard-origin https://dashboard.example.com --check
 ```
 
-Confirm that the check identifies the right installation and a newer release.
-Include the origin on the first upgrade. Running the same version again does
-not change its configuration. For a prerelease, add `--version TAG` to both
-commands using the exact tag you downloaded.
+Confirm the installed **deployment** is v0.15.4, record its revision and check
+that the available release matches `TAG`. After approval repeat the command
+without `--check`. Include the origin on the first upgrade. Running the same
+version again does not change its configuration.
+
+Verify actual image digests, ready workloads/jobs, retained data and a fresh
+private sign-in at the HTTPS origin. Confirm routed integration commands, their
+ingestion endpoint and the approved headless workload role/projected STS token.
+Do not start account connection until these checks pass.
+
+Review the matching tag's public inventory templates before creating grants:
+[Account A](../../iac/cfn/standard-inventory-account-a.json)
+and [Account B](../../iac/cfn/standard-inventory-account-b.json).
+If these files are absent from that published tag, stop rather than substituting
+a private checkout. Dashboard quick-create URLs use mutable S3 template paths.
+Compare them with the pinned files. Prefer reviewed change sets from downloaded
+template bodies when the URL cannot be bound to the reviewed bytes, and inspect
+the prepared template before execution. Do not recreate existing grants to retry.
 
 1. Sign in at that origin and open **Integrations → AWS**. Enter Account B's
    12-digit ID and the region containing the AgentCore runtime.
@@ -42,12 +72,22 @@ commands using the exact tag you downloaded.
    the new role. Keep the same external ID in both stacks. Wait for both stacks
    to complete. If a role already exists, review a change set for the existing
    stack instead of creating a duplicate.
-1. Return to the dashboard, verify and save the connection, then open Account B.
-   Check that the runtime ID and region match the AgentCore console.
+1. If no connection exists, choose **Verify & Save**. Reload the saved active
+   Account B connection. Check the exact runtime ID under **Runtimes** in the
+   expected region against the AgentCore console. An unavailable or empty list
+   is not verification. Do not overwrite an existing connection to retry.
 
 Inventory access only lists resources. To collect traces, configure a separate
 OpenTelemetry exporter with a telemetry credential and a reachable Gentrail
 destination at `/v1/traces`.
+Use a published supported recipe for the actual runtime/exporter version and
+private credential delivery. Obtain approval for exporter/network changes and
+bounded invocation costs. A successful inventory connection or HTTP acceptance
+does not prove monitoring. Invoke one synthetic runtime and tool call, then
+verify persisted trace/session identity, parent/tool correlation and authenticated
+organization in both Gentrail's stored records and dashboard. Missing or invalid
+credentials must reject writes. Preserve existing exporters and confirm A's
+original data and connections remain intact. Stop if that path is unproven.
 
 ### First D3 upgrade
 
@@ -80,8 +120,8 @@ If an existing installation persisted those settings, do not use an update path
 that blindly preserves the old values. Prepare reviewed, cleaned values and use
 the manual Helm procedure below without `--reuse-values`. Retain the original
 values and release for rollback. Customer installations should not run these
-vendor services; hosted installations that did must follow the separate
-[vendor namespace cutover](../../../infra/k3s-apps/INTERNAL_TOOLS.md) before upgrading.
+vendor services. Hosted installations that did require a vendor-operated
+namespace cutover before upgrading, not this customer procedure.
 
 ## Before upgrading
 
@@ -140,7 +180,7 @@ license material. Record the current revision for recovery.
 umask 077
 mkdir gentrail-upgrade
 cd gentrail-upgrade
-TARGET_VERSION=v0.15.15-rc.2
+TARGET_VERSION=v0.15.15-rc.4
 helm get values gentrail --namespace gentrail -o yaml > current-values.yaml
 helm history gentrail --namespace gentrail > history-before.txt
 git clone --depth 1 --branch "$TARGET_VERSION" \
@@ -157,7 +197,7 @@ version if you chose another release:
 
 ```yaml
 image:
-  tag: v0.15.15-rc.2
+  tag: v0.15.15-rc.4
 ```
 
 If `image.references` contains digest-pinned overrides, update each enabled

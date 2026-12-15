@@ -1,0 +1,74 @@
+{
+    "AWSTemplateFormatVersion": "2010-09-09",
+    "Description": "Allow one existing Standard appliance workload role to assume one exact Bedrock inventory role",
+    "Parameters": {
+        "ApplianceRoleName": {
+            "Type": "String",
+            "AllowedPattern": "[A-Za-z0-9+=,.@_-]{1,64}",
+            "Description": "Use the HeadlessIrsaRole physical name reported by the Standard integration command owner"
+        },
+        "InventoryRoleArn": {
+            "Type": "String",
+            "AllowedPattern": "arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+"
+        },
+        "ExternalId": {
+            "Type": "String",
+            "MinLength": 2,
+            "MaxLength": 1024,
+            "AllowedPattern": "[A-Za-z0-9_+=,.@:/-]+",
+            "Description": "Exact ExternalId approved for this one A/B binding; use the same value in A, B and the existing read-only discovery request"
+        }
+    },
+    "Resources": {
+        "AdditionalInventoryAssumption": {
+            "Type": "AWS::IAM::Policy",
+            "Properties": {
+                "PolicyName": {
+                    "Fn::Join": [
+                        "",
+                        [
+                            "gentrail-cross-account-inventory-",
+                            {
+                                "Fn::Select": [
+                                    2,
+                                    {
+                                        "Fn::Split": [
+                                            "/",
+                                            {
+                                                "Ref": "AWS::StackId"
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    ]
+                },
+                "Roles": [
+                    {
+                        "Ref": "ApplianceRoleName"
+                    }
+                ],
+                "PolicyDocument": {
+                    "Version": "2012-10-17",
+                    "Statement": [
+                        {
+                            "Effect": "Allow",
+                            "Action": "sts:AssumeRole",
+                            "Resource": {
+                                "Ref": "InventoryRoleArn"
+                            },
+                            "Condition": {
+                                "StringEquals": {
+                                    "sts:ExternalId": {
+                                        "Ref": "ExternalId"
+                                    }
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        }
+    }
+}

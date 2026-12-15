@@ -19,10 +19,10 @@ image:
   # dev deploy overrides this to ghcr in infra/k3s-apps. publish-deploy.yml mirrors every
   # release tag from ghcr to this registry.
   registry: public.ecr.aws/p6a2v1k1
-  tag: v0.15.15-rc.2
+  tag: v0.15.15-rc.4
   pullPolicy: IfNotPresent
   pullSecret: ""
-  references: {"audit-capture-worker":"public.ecr.aws/p6a2v1k1/audit-capture-worker@sha256:055a016dde674f040cca8867e3ad47eab93bcaed32ae7b8f7dc57309d0486577","authproxy":"public.ecr.aws/p6a2v1k1/authproxy@sha256:923a7add7fa0303cd6249b1e07d464b7cbd9f34cd82b6f97fb1f72cf1b782cbd","dashboard":"public.ecr.aws/p6a2v1k1/dashboard@sha256:42fa80064174c3bb811932084d6dc5820bc227c8638eff909b6758aa4fe6e71f","evaluator":"public.ecr.aws/p6a2v1k1/evaluator@sha256:c726b2d2b51b5575fad3f1183380606c3ff02d9f5ebdcd54f039f26f3a4e0998","exporter":"public.ecr.aws/p6a2v1k1/exporter@sha256:2e7a1745c0d3e1121c7325ac17213fff096a4dc97455e63167118e5d3dc88ae1","headless":"public.ecr.aws/p6a2v1k1/headless@sha256:587aa5d0ef5cbbe67ba1232518e91155c611dd74d6376ab570e7c30151f8e6f3","policy-engine":"public.ecr.aws/p6a2v1k1/policy-engine@sha256:acf1cf299c273d27c1c8ddd6866105cd08356711af8bd031a44c6d0dbe3aae7c"}
+  references: {"audit-capture-worker":"public.ecr.aws/p6a2v1k1/audit-capture-worker@sha256:055a016dde674f040cca8867e3ad47eab93bcaed32ae7b8f7dc57309d0486577","authproxy":"public.ecr.aws/p6a2v1k1/authproxy@sha256:f76e2df458d1478002817fad807482ee8761c842d561d652c7266174ed75ddaa","dashboard":"public.ecr.aws/p6a2v1k1/dashboard@sha256:0feb4d85052209d8f0f71f39d9aa74ded0a5534f7cc38e780fe0e66567ac6e84","evaluator":"public.ecr.aws/p6a2v1k1/evaluator@sha256:a5eb7f32c9124d85d0c4acbf087b068074cd80eecade6aef1b35d9aea3042ffc","exporter":"public.ecr.aws/p6a2v1k1/exporter@sha256:5b6090e1646f0046825b54290a9a0d1a03ac4dd0fe01940a0ed5a683b9de13b6","headless":"public.ecr.aws/p6a2v1k1/headless@sha256:d9d91aec7e6ec3605e82ae1c6eefcf914a4cb5669887ecb020cb98219ff04a8d","policy-engine":"public.ecr.aws/p6a2v1k1/policy-engine@sha256:01db3ecf586531bb8bc2ae0fdea33704b46a28fc14e418e48ee88fa298613924"}
 ingress:
   # Set by the production bootstrap from the substrate outputs: CloudFormation
   # owns the load balancers, the chart only binds pods into their target groups.
